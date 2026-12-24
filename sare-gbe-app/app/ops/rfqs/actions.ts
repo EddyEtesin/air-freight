@@ -32,6 +32,7 @@ export async function sendQuote(form: FormData) {
     .select("id, status, chargeable_kg, details")
     .eq("id", values.id)
     .eq("status", "RFQ_SUBMITTED")
+    .is("archived_at", null)
     .single();
   if (rfqError || !rfq) redirect("/ops/rfqs?message=Request is no longer awaiting a quote");
 
