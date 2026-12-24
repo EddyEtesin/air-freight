@@ -43,6 +43,7 @@ async function List({ searchParams }: { searchParams: Params }) {
   const { data, error } = await supabase.from("rfqs")
     .select("*, quotes(*), shipments(awb, flight_number, recipient_name), shipment_milestones(status, created_at), payments(method, status, created_at, gateway_reference)")
     .eq("shipper_id", user.id)
+    .is("archived_at", null)
     .order("created_at", { ascending: false });
 
   if (error) {
