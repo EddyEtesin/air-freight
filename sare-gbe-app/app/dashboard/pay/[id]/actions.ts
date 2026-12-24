@@ -19,10 +19,11 @@ export async function startPayment(form: FormData) {
   if (!appUrl || !secret) redirect("/dashboard?message=Payment service is not configured");
 
   const db = supabaseAdmin();
+  const requestedReference = `SG-${crypto.randomUUID()}`;
   const { data: reservation, error: reserveError } = await db.rpc("reserve_paystack_payment", {
     p_rfq: parsedId.data,
     p_user: user.id,
-    p_reference: `SG-${crypto.randomUUID()}`,
+    p_reference: requestedReference,
   });
 
   const payment = Array.isArray(reservation) ? reservation[0] : reservation;
@@ -32,6 +33,16 @@ export async function startPayment(form: FormData) {
   }
 
   if (payment.authorization_url) redirect(payment.authorization_url);
+
+  // If this RPC returned an older pending reference, its original checkout
+  // initialisation may still be in flight or may have reached Paystack even if
+  // our request timed out. Do not initialise it again and risk a duplicate charge.
+  if (payment.reference !== requestedReference) {
+    redirect(
+      "/dashboard?message=" +
+      encodeURIComponent(`Payment attempt ${payment.reference} is still being checked. Please refresh your dashboard shortly. Do not start another payment yet.`),
+    );
+  }
 
   let response: Response;
   try {
@@ -48,10 +59,13 @@ export async function startPayment(form: FormData) {
       cache: "no-store",
     });
   } catch (error) {
-    console.error("Paystack initialisation request failed:", error);
-    await db.from("payments").update({ status: "rejected" })
-      .eq("gateway_reference", payment.reference).eq("status", "pending");
-    redirect("/dashboard?message=Payment service could not be reached. Please try again");
+    // The request outcome is unknown. Keep the payment pending so a late
+    // successful Paystack webhook can still confirm it.
+    console.error("Paystack initialisation outcome is unknown:", error);
+    redirect(
+      "/dashboard?message=" +
+      encodeURIComponent(`We could not confirm whether Paystack received the request. Reference: ${payment.reference}. Please check your dashboard before trying again.`),
+    );
   }
 
   let body: { status?: boolean; message?: string; data?: { authorization_url?: string } };
