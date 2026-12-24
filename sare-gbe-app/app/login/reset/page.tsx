@@ -17,6 +17,7 @@ async function handlePassword(form: FormData) {
 
     const callback = new URL("/auth/callback", appUrl);
     callback.searchParams.set("next", "/login/reset?mode=update");
+    callback.searchParams.set("flow", "recovery");
     const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo: callback.toString() });
     if (error) redirect("/login/reset?message=" + encodeURIComponent(error.message));
     redirect("/login/reset?message=Check your email for a password reset link");
