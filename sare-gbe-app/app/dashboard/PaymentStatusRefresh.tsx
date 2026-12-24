@@ -20,7 +20,7 @@ export default function PaymentStatusRefresh({ active }: { active: boolean }) {
 
   return (
     <p className="text-xs text-amber-800" aria-live="polite">
-      Checking payment status automatically…
+      This page refreshes automatically. Use the button above to verify the transaction directly with Paystack.
     </p>
   );
 }
