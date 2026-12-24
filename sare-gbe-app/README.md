@@ -60,6 +60,9 @@ Configure Supabase Auth URL settings:
 
 The production origin in `APP_URL` must match the deployed site. Review the Supabase email templates and password-recovery flow before opening registration to customers.
 
+For local customer-account testing only, the Supabase Email provider's **Confirm email** option may be temporarily disabled in Authentication > Sign In / Providers > Email. With confirmation disabled, new sign-ups receive a session immediately and the application sends them to the customer dashboard. This setting implicitly confirms submitted email addresses without proving mailbox ownership. Re-enable it before public launch. A separate email address (or a supported plus-address alias) is required for a second Auth account; the same exact email cannot be registered twice.
+
+
 ### Staff roles
 
 New profiles are created with the `shipper` role. Staff roles are `pricing_desk`, `ops_agent`, `finance` and `admin`. Each profile has one role. Use separate user accounts for customer activity and staff duties. A user assigned a staff role sees the Operations link and can enter the staff areas permitted by that role, even if that same account also owns a customer request.
