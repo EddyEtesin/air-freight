@@ -15,7 +15,9 @@ export async function review(form: FormData) {
   if (!user) redirect("/login");
 
   const { data: me } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  if (!me || !["finance", "admin"].includes(me.role)) redirect("/dashboard");
+  if (!me || !["finance", "admin"].includes(me.role)) redirect("/staff/sign-in");
+  const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (assurance?.currentLevel !== "aal2") redirect("/staff/mfa");
 
   const input = inputSchema.safeParse({
     id: form.get("id"),
