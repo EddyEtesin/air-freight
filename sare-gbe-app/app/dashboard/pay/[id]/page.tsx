@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { startPayment, submitBankTransfer } from "./actions";
 
 export default async function Pay({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
   const { id } = await params;
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
@@ -26,6 +28,11 @@ export default async function Pay({ params }: { params: Promise<{ id: string }> 
     return <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6"><h1 className="text-xl font-bold">Quotation expired</h1><p className="text-sm text-slate-600">Please contact the pricing team for an updated quotation.</p><Link href="/dashboard" className="underline">Return to your shipments</Link></div>;
   }
 
+  const bankName = process.env.BANK_TRANSFER_BANK_NAME;
+  const accountName = process.env.BANK_TRANSFER_ACCOUNT_NAME;
+  const accountNumber = process.env.BANK_TRANSFER_ACCOUNT_NUMBER;
+  const bankConfigured = Boolean(bankName && accountName && accountNumber);
+
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div className="rounded-lg border bg-white p-6">
@@ -40,16 +47,27 @@ export default async function Pay({ params }: { params: Promise<{ id: string }> 
         <p className="text-sm text-slate-600">Continue to Paystack to pay by the payment methods available at checkout.</p>
         <button className="w-full rounded-md bg-amber-500 p-3 font-semibold">Continue to Paystack</button>
       </form>
-      <form action={submitBankTransfer} className="space-y-3 rounded-lg border bg-white p-6">
-        <input type="hidden" name="id" value={id} />
-        <h2 className="font-bold">Pay by bank transfer</h2>
-        <p className="text-sm text-slate-600">Transfer the exact quoted amount using the bank details supplied by Sáré-gbé, then upload your payment receipt for verification.</p>
-        <label className="block text-sm">Transfer receipt (PDF, JPG or PNG, max 5 MB)
-          <input name="receipt" type="file" accept="application/pdf,image/jpeg,image/png" required className="mt-1 w-full rounded-md border p-3" />
-        </label>
-        <button className="w-full rounded-md border border-slate-300 p-3 font-semibold">Submit transfer receipt</button>
-      </form>
-      <p className="text-xs text-slate-500">Do not upload a receipt until the transfer has been completed. A shipment is booked only after payment has been verified.</p>
+      {bankConfigured ? (
+        <form action={submitBankTransfer} className="space-y-3 rounded-lg border bg-white p-6">
+          <input type="hidden" name="id" value={id} />
+          <h2 className="font-bold">Pay by bank transfer</h2>
+          <div className="rounded-md bg-slate-50 p-3 text-sm">
+            <p><strong>Bank:</strong> {bankName}</p>
+            <p><strong>Account name:</strong> {accountName}</p>
+            <p><strong>Account number:</strong> {accountNumber}</p>
+            <p className="mt-2 font-semibold">Transfer exactly ₦{(quote.total_kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}.</p>
+          </div>
+          <label className="block text-sm">Transfer receipt (PDF, JPG or PNG, max 5 MB)
+            <input name="receipt" type="file" accept="application/pdf,image/jpeg,image/png" required className="mt-1 w-full rounded-md border p-3" />
+          </label>
+          <button className="w-full rounded-md border border-slate-300 p-3 font-semibold">Submit transfer receipt</button>
+        </form>
+      ) : (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          Bank transfer is not configured yet. Please use Paystack or contact the team.
+        </div>
+      )}
+      <p className="text-xs text-slate-500">A shipment is booked only after payment has been verified.</p>
     </div>
   );
 }
