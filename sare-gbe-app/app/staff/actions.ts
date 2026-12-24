@@ -63,11 +63,10 @@ async function currentStaffClient() {
   return { supabase, user };
 }
 
-export type EnrollmentResult =
+export async function enrollStaffAuthenticator(): Promise<
   | { ok: true; factorId: string; qrCodeDataUrl: string; secret: string }
-  | { ok: false; message: string };
-
-export async function enrollStaffAuthenticator(): Promise<EnrollmentResult> {
+  | { ok: false; message: string }
+> {
   const { supabase, user } = await currentStaffClient();
   if (!user) return { ok: false, message: "Please sign in through the staff portal again." };
 
