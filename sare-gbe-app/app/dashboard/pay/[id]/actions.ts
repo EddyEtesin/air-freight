@@ -61,7 +61,7 @@ export async function startPayment(form: FormData) {
   let validCheckout = false;
   try {
     const url = new URL(checkoutUrl ?? "");
-    validCheckout = url.protocol === "https:" && (url.hostname === "checkout.paystack.com" || url.hostname.endsWith(".paystack.com"));
+    validCheckout = url.protocol === "https:" && url.hostname === "checkout.paystack.com";
   } catch { validCheckout = false; }
 
   if (!response.ok || !body.status || !validCheckout) {
