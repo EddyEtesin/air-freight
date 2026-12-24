@@ -10,25 +10,34 @@ async function Queue({ searchParams }: { searchParams: Params }) {
   await connection();
   const { message } = await searchParams;
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("payments").select("*").eq("status", "pending").order("created_at");
+  const { data, error } = await supabase.from("payments")
+    .select("*")
+    .eq("method", "bank_transfer")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true });
 
-  const rows = await Promise.all((data ?? []).map(async (p) => ({
-    ...p,
-    url: (await supabaseAdmin().storage.from("receipts").createSignedUrl(p.receipt_path, 300)).data?.signedUrl,
-  })));
+  if (error) return <p role="alert">Could not load the bank transfer queue.</p>;
+
+  const admin = supabaseAdmin();
+  const rows = await Promise.all((data ?? []).map(async (payment) => {
+    if (!payment.receipt_path) return { ...payment, url: null };
+    const { data: signed } = await admin.storage.from("receipts").createSignedUrl(payment.receipt_path, 300);
+    return { ...payment, url: signed?.signedUrl ?? null };
+  }));
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4">
-      <h1 className="text-2xl font-bold">Payments to verify</h1>
-      {message && <p role="status">{message}</p>}
-      {!rows.length && <p>No payments waiting.</p>}
-      {rows.map((p) => (
-        <form key={p.id} action={review} className="p-4 space-y-2">
-          <p className="font-mono">SG-RFQ-{p.rfq_id.slice(0, 8).toUpperCase()}</p>
-          <p className="text-xl font-bold">₦{(p.amount_kobo / 100).toLocaleString("en-NG")}</p>
-          {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="underline">View receipt</a>}
-          <input type="hidden" name="id" value={p.id} />
-          <button name="decision" value="confirm" className="w-full rounded-md bg-amber-500 p-3 font-semibold">Confirm payment and issue AWB</button>
+    <div className="mx-auto max-w-2xl space-y-4">
+      <div><h1 className="text-2xl font-bold">Bank transfers to verify</h1><p className="text-sm text-slate-600">Paystack payments are confirmed automatically by the verified webhook.</p></div>
+      {message && <p role="status" className="rounded-md bg-amber-50 p-3 text-sm">{message}</p>}
+      {!rows.length && <p className="rounded-lg border bg-white p-5">No bank transfers are waiting.</p>}
+      {rows.map((payment) => (
+        <form key={payment.id} action={review} className="space-y-3 rounded-lg border bg-white p-5">
+          <p className="font-mono text-sm">SG-RFQ-{payment.rfq_id.slice(0, 8).toUpperCase()}</p>
+          <p className="text-xl font-bold">₦{(payment.amount_kobo / 100).toLocaleString("en-NG")}</p>
+          <p className="text-xs text-slate-500">Submitted {new Date(payment.created_at).toLocaleString("en-NG")}</p>
+          {payment.url ? <a href={payment.url} target="_blank" rel="noreferrer" className="underline">View receipt</a> : <p className="text-sm text-red-700">Receipt file is unavailable. Contact the customer before making a decision.</p>}
+          <input type="hidden" name="id" value={payment.id} />
+          <button name="decision" value="confirm" disabled={!payment.receipt_path} className="w-full rounded-md bg-amber-500 p-3 font-semibold disabled:opacity-50">Confirm payment and issue AWB</button>
           <button name="decision" value="reject" className="w-full rounded-md border p-3">Reject receipt</button>
         </form>
       ))}
@@ -37,5 +46,5 @@ async function Queue({ searchParams }: { searchParams: Params }) {
 }
 
 export default function Page({ searchParams }: { searchParams: Params }) {
-  return <Suspense fallback={<p>Loading...</p>}><Queue searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<p>Loading payment queue...</p>}><Queue searchParams={searchParams} /></Suspense>;
 }
