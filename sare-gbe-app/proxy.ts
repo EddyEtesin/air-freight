@@ -45,19 +45,24 @@ export async function proxy(request: NextRequest) {
   const isQuotePath = matchesPath(pathname, "/quote");
   const isCustomerPath = matchesPath(pathname, "/dashboard");
   const isOperationsPath = matchesPath(pathname, "/ops");
+  const isStaffSignIn = matchesPath(pathname, "/staff/sign-in");
+  const isStaffMfa = matchesPath(pathname, "/staff/mfa");
+  const isStaffPath = matchesPath(pathname, "/staff");
 
   const { data: { user } } = await supabase.auth.getUser();
 
-  // Quotation requests remain available to signed-out customers.
   if (!user) {
-    if (isQuotePath) return response;
+    if (isQuotePath || isStaffSignIn) return response;
+    if (isStaffMfa || isStaffPath) {
+      return NextResponse.redirect(new URL("/staff/sign-in", request.url));
+    }
 
     const login = new URL("/login", request.url);
     login.searchParams.set("next", pathname + request.nextUrl.search);
     return NextResponse.redirect(login);
   }
 
-  if (!isQuotePath && !isCustomerPath && !isOperationsPath) return response;
+  if (!isQuotePath && !isCustomerPath && !isOperationsPath && !isStaffPath) return response;
 
   const { data: profile, error } = await supabase
     .from("profiles")
@@ -72,22 +77,47 @@ export async function proxy(request: NextRequest) {
   }
 
   const role = profile.role as string;
+  const isCustomer = canAccessCustomerWorkspace(role);
+  const isStaff = canAccessOperationsWorkspace(role);
 
-  if (isQuotePath && !canAccessCustomerWorkspace(role)) {
-    return redirectWithMessage(request, response, getWorkspaceHome(role), "Staff accounts must use the staff workspace. Sign in with a customer account to request a quotation.");
+  if (isStaffSignIn) {
+    if (isCustomer) return NextResponse.redirect(new URL("/dashboard", request.url));
+    if (!isStaff) return NextResponse.redirect(new URL("/login", request.url));
+
+    const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    return NextResponse.redirect(new URL(
+      assurance?.currentLevel === "aal2" ? "/ops" : "/staff/mfa",
+      request.url,
+    ));
   }
 
-  if (isCustomerPath && !canAccessCustomerWorkspace(role)) {
+  if (isStaffMfa) {
+    if (!isStaff) return redirectWithMessage(request, response, "/dashboard", "This area is reserved for authorised staff.");
+    const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (assurance?.currentLevel === "aal2") return NextResponse.redirect(new URL("/ops", request.url));
+    return response;
+  }
+
+  if (isQuotePath && !isCustomer) {
+    return redirectWithMessage(request, response, getWorkspaceHome(role), "Customer quotation requests are available to customer accounts.");
+  }
+
+  if (isCustomerPath && !isCustomer) {
     return redirectWithMessage(request, response, getWorkspaceHome(role), "The customer portal is available only to customer accounts.");
   }
 
   if (isOperationsPath) {
-    if (!canAccessOperationsWorkspace(role)) {
+    if (!isStaff) {
       return redirectWithMessage(request, response, getWorkspaceHome(role), "The staff workspace is available only to authorised staff accounts.");
     }
 
     if (!canAccessOperationsPath(role, pathname)) {
       return redirectWithMessage(request, response, "/ops", "Your staff role does not have access to that section.");
+    }
+
+    const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (assurance?.currentLevel !== "aal2") {
+      return redirectWithMessage(request, response, "/staff/mfa", "Verify your authenticator to continue to Operations.");
     }
   }
 
@@ -95,5 +125,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/ops/:path*", "/quote/:path*"],
+  matcher: ["/dashboard/:path*", "/ops/:path*", "/quote/:path*", "/staff/:path*"],
 };
