@@ -5,6 +5,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { acceptQuote } from "./actions";
 import Countdown from "./Countdown";
 import PaymentStatusRefresh from "./PaymentStatusRefresh";
+import { verifyPaystackPayment } from "./pay/[id]/actions";
 
 type Params = Promise<{ message?: string }>;
 type Quote = { id: string; breakdown: Record<string, number>; total_kobo: number; valid_until: string; created_at: string };
@@ -17,7 +18,7 @@ type ShipmentRequest = {
   quotes: Quote[];
   shipments: { awb: string; flight_number: string | null; recipient_name: string | null } | null;
   shipment_milestones: { status: string; created_at: string }[];
-  payments: { method: string; status: string; created_at: string }[];
+  payments: { method: string; status: string; created_at: string; gateway_reference: string | null }[];
 };
 
 const naira = (amount: number) => "₦" + amount.toLocaleString("en-NG", { maximumFractionDigits: 2 });
@@ -31,7 +32,7 @@ async function List({ searchParams }: { searchParams: Params }) {
   if (!user) return <p>Please log in to view your shipments.</p>;
 
   const { data, error } = await supabase.from("rfqs")
-    .select("*, quotes(*), shipments(awb, flight_number, recipient_name), shipment_milestones(status, created_at), payments(method, status, created_at)")
+    .select("*, quotes(*), shipments(awb, flight_number, recipient_name), shipment_milestones(status, created_at), payments(method, status, created_at, gateway_reference)")
     .eq("shipper_id", user.id)
     .order("created_at", { ascending: false });
 
@@ -76,7 +77,15 @@ async function List({ searchParams }: { searchParams: Params }) {
                 {pendingPaystack && (
                   <div role="status" className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-4">
                     <p className="font-semibold text-amber-950">Payment verification in progress</p>
-                    <p className="text-sm text-amber-900">We are waiting for Paystack to confirm this payment. Please do not make another payment. This shipment will update automatically after verification.</p>
+                    <p className="text-sm text-amber-900">Ask Paystack for the latest status of this transaction before trying to pay again. Pending payments remain protected against duplicate charges.</p>
+                    {latestPayment?.gateway_reference && (
+                      <form action={verifyPaystackPayment}>
+                        <input type="hidden" name="reference" value={latestPayment.gateway_reference} />
+                        <button className="w-full rounded-md border border-amber-300 bg-white p-3 text-sm font-semibold text-amber-950 hover:bg-amber-100">
+                          Check payment status with Paystack
+                        </button>
+                      </form>
+                    )}
                     <PaymentStatusRefresh active />
                   </div>
                 )}
