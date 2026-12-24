@@ -40,7 +40,7 @@ async function OperationsContent() {
     <div className="mx-auto max-w-6xl space-y-8">
       <div><p className="text-sm font-semibold uppercase tracking-widest text-amber-700">Staff workspace</p><h1 className="mt-1 text-3xl font-bold">Operations overview</h1><p className="mt-2 text-sm text-slate-600">Signed in as {profile?.role?.replaceAll("_", " ") ?? "staff"}.</p></div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => card.allowed ? <Link key={card.label} href={card.href} className="rounded-lg border border-slate-200 bg-white p-5 hover:border-amber-400"><p className="text-sm text-slate-600">{card.label}</p><p className="mt-3 text-3xl font-bold">{card.value ?? "—"}</p></Link> : <div key={card.label} className="rounded-lg border border-slate-200 bg-slate-50 p-5"><p className="text-sm text-slate-600">{card.label}</p><p className="mt-3 text-3xl font-bold">{card.value ?? "—"}</p></div>)}
+        {cards.filter((card) => card.allowed).map((card) => <Link key={card.label} href={card.href} className="rounded-lg border border-slate-200 bg-white p-5 transition hover:border-amber-400 hover:shadow-sm"><p className="text-sm text-slate-600">{card.label}</p><p className="mt-3 text-3xl font-bold">{card.value ?? "—"}</p></Link>)}
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         {canPrice && <Link href="/ops/rfqs" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Open pricing desk →</Link>}
