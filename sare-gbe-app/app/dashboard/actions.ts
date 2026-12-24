@@ -3,11 +3,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
+import { canAccessCustomerWorkspace } from "@/lib/workspace-access.mjs";
 
 export async function acceptQuote(form: FormData) {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const { data: customerProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!canAccessCustomerWorkspace(customerProfile?.role)) redirect("/ops?message=Use a customer account for shipment requests.");
 
   const parsedId = z.string().uuid().safeParse(form.get("id"));
   if (!parsedId.success) redirect("/dashboard?message=Invalid quotation reference");
@@ -40,6 +43,8 @@ export async function archiveRequest(form: FormData) {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const { data: customerProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!canAccessCustomerWorkspace(customerProfile?.role)) redirect("/ops?message=Use a customer account for shipment requests.");
 
   const parsedId = z.string().uuid().safeParse(form.get("id"));
   if (!parsedId.success) {
