@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
-import { canAccessCustomerWorkspace, canAccessOperationsWorkspace, getWorkspaceHome } from "@/lib/workspace-access.mjs";
+import { canAccessCustomerWorkspace, canAccessOperationsPath, canAccessOperationsWorkspace, getWorkspaceHome } from "@/lib/workspace-access.mjs";
 
 function safeNextPath(value: string | null | undefined) {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\\\")) {
@@ -71,7 +71,8 @@ async function auth(form: FormData) {
       redirect(destination.startsWith("/ops") ? "/dashboard" : destination);
     }
     if (canAccessOperationsWorkspace(profile.role)) {
-      redirect(destination.startsWith("/ops") ? destination : getWorkspaceHome(profile.role));
+      const requestedPath = destination.split("?")[0].split("#")[0];
+      redirect(canAccessOperationsPath(profile.role, requestedPath) ? destination : getWorkspaceHome(profile.role));
     }
     await supabase.auth.signOut();
     redirect("/login?message=Your account does not have an assigned workspace.");
