@@ -5,19 +5,33 @@ import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
 
 export async function acceptQuote(form: FormData) {
-  const { data: { user } } = await (await supabaseServer()).auth.getUser();
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const id = z.string().uuid().parse(form.get("id"));
+  const parsedId = z.string().uuid().safeParse(form.get("id"));
+  if (!parsedId.success) redirect("/dashboard?message=Invalid quotation reference");
+
+  const id = parsedId.data;
   const db = supabaseAdmin();
+  const { data: rfq } = await db.from("rfqs").select("id, status")
+    .eq("id", id).eq("shipper_id", user.id).single();
+  if (!rfq || rfq.status !== "QUOTED") redirect("/dashboard?message=This quotation is no longer available");
+
   const { data: quote } = await db.from("quotes").select("valid_until")
     .eq("rfq_id", id).order("created_at", { ascending: false }).limit(1).single();
-  if (!quote || new Date(quote.valid_until) < new Date()) redirect("/dashboard?message=This quote has expired");
+  if (!quote || new Date(quote.valid_until) <= new Date()) {
+    redirect("/dashboard?message=This quotation has expired");
+  }
 
-  const { data } = await db.from("rfqs").update({ status: "QUOTE_ACCEPTED" })
+  const { data, error } = await db.from("rfqs").update({ status: "QUOTE_ACCEPTED" })
     .eq("id", id).eq("shipper_id", user.id).eq("status", "QUOTED").select("id");
-  if (!data?.length) redirect("/dashboard?message=Could not accept this quote");
+
+  if (error || !data?.length) {
+    console.error("Quote acceptance failed:", error?.message);
+    redirect("/dashboard?message=Could not accept this quotation");
+  }
 
   await db.from("audit_logs").insert({ actor_id: user.id, action: "quote_accepted", entity_id: id });
-  redirect("/dashboard?message=Quote accepted");
+  redirect("/dashboard?message=Quotation accepted. You can now choose a payment method.");
 }
