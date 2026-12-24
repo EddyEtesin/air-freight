@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -40,7 +41,7 @@ async function handlePassword(form: FormData) {
 
 type Params = Promise<{ mode?: string; message?: string }>;
 
-export default async function ResetPassword({ searchParams }: { searchParams: Params }) {
+async function ResetContent({ searchParams }: { searchParams: Params }) {
   await connection();
   const { mode, message } = await searchParams;
   return (
@@ -69,4 +70,8 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pa
       )}
     </div>
   );
+}
+
+export default function ResetPassword({ searchParams }: { searchParams: Params }) {
+  return <Suspense fallback={<p>Loading password recovery...</p>}><ResetContent searchParams={searchParams} /></Suspense>;
 }
