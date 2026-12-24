@@ -66,6 +66,25 @@ New profiles are created with the `shipper` role. Staff roles are `pricing_desk`
 
 The customer workspace is reserved for the `shipper` role. Staff roles (`pricing_desk`, `ops_agent`, `finance`, and `admin`) use the Operations workspace and cannot open customer shipment or quotation routes. Customer accounts cannot open Operations. Staff navigation and operations links are limited to each role. Pricing is limited to `pricing_desk` and `admin`. Dispatch is limited to `ops_agent` and `admin`. Finance is limited to `finance` and `admin`. Administrators can access all staff sections but use a separate shipper account to test the customer experience. The route guard, navigation and sensitive server actions enforce these restrictions. Assign staff roles only through a trusted administrative process in Supabase. Never expose the Supabase secret key or allow a customer-facing form to set a role.
 
+
+## Customer and staff authentication
+
+The public `/login` page is for customers. It supports Google OAuth, email/password, account creation, and email sign-in links. New public registrations receive the `shipper` role through the database profile trigger. Public customer authentication callbacks reject staff roles.
+
+Google sign-in requires configuration in both Google Cloud and Supabase:
+
+1. Create a Google OAuth client in Google Cloud Console.
+2. Add the Supabase project's callback URL, `https://<project-ref>.supabase.co/auth/v1/callback`, to the Google OAuth client's authorised redirect URIs.
+3. In Supabase Dashboard, open Authentication > Providers > Google and enable the provider. Enter the Google client ID and client secret.
+4. In Supabase Authentication URL Configuration, allow `http://localhost:3000/auth/callback` for local development and the exact production `/auth/callback` URL when deployed.
+5. Keep `APP_URL` set to the application origin used by the browser.
+
+The private staff sign-in route is `/staff/sign-in`. It is intentionally not linked from the public website. Staff accounts cannot self-register. An administrator must create or invite each staff user and assign one of the approved staff roles in `public.profiles`. Staff sign-in uses email/password followed by required authenticator-app MFA (TOTP). The first successful staff sign-in sends the employee to `/staff/mfa` to enrol an authenticator. Subsequent staff sign-ins require a current six-digit code.
+
+The application checks Supabase's authenticator assurance level and requires `aal2` for Operations routes and sensitive pricing, finance and dispatch server actions. Staff pages are marked `noindex`, but the URL being unlisted is not considered a security control. Role and MFA checks remain enforced by the application.
+
+Staff account recovery, lost-authenticator recovery and administrator-issued invitations should be managed through a trusted administrator process. Do not enable public staff registration or expose staff role assignment to customer forms.
+
 ## Paystack setup
 
 Configure the Paystack webhook URL as:
