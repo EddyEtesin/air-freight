@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { acceptQuote } from "./actions";
+import { acceptQuote, archiveRequest } from "./actions";
 import Countdown from "./Countdown";
 import PaymentStatusRefresh from "./PaymentStatusRefresh";
 import { verifyPaystackPayment } from "./pay/[id]/actions";
@@ -45,6 +45,7 @@ const statusLabel = (status: string) =>
 
 export default function ShipmentCard({ request }: { request: ShipmentRequest }) {
   const [expanded, setExpanded] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   const quotes = [...(request.quotes ?? [])].sort((a, b) =>
     b.created_at.localeCompare(a.created_at),
@@ -64,6 +65,14 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
 
   const failedPaystack =
     latestPayment?.method === "paystack" && latestPayment.status === "rejected";
+
+  const hasUnresolvedPayment = (request.payments ?? []).some(
+    (payment) => payment.status === "pending" || payment.status === "confirmed",
+  );
+  const canArchive =
+    ["RFQ_SUBMITTED", "QUOTED", "QUOTE_ACCEPTED", "DECLINED"].includes(request.status)
+    && !hasUnresolvedPayment
+    && !request.shipments;
 
   const detailsId = `shipment-details-${request.id}`;
 
@@ -219,6 +228,46 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
                   </li>
                 ))}
               </ol>
+            </section>
+          )}
+
+          {canArchive && (
+            <section className="space-y-2 border-t border-slate-200 pt-4">
+              {!confirmArchive ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-slate-500">
+                    No payment is awaiting verification and this request has not been booked.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmArchive(true)}
+                    className="rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white"
+                  >
+                    Remove from my list
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-sm text-amber-950">
+                    Remove this request from your active list? Its payment and audit history will be retained, and it will no longer appear in the pricing queue.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <form action={archiveRequest}>
+                      <input type="hidden" name="id" value={request.id} />
+                      <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">
+                        Confirm removal
+                      </button>
+                    </form>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmArchive(false)}
+                      className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Keep request
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
