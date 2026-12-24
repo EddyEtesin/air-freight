@@ -6,8 +6,11 @@ import { KeyRound, ShieldCheck, Smartphone } from "lucide-react";
 import {
   enrollStaffAuthenticator,
   verifyStaffAuthenticator,
-  type EnrollmentResult,
 } from "../actions";
+
+type EnrollmentResult =
+  | { ok: true; factorId: string; qrCodeDataUrl: string; secret: string }
+  | { ok: false; message: string };
 
 export default function StaffMfaPanel({
   factorId,
