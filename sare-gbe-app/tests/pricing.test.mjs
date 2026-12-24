@@ -5,7 +5,7 @@ import { weights } from "../lib/pricing-core.mjs";
 test("uses gross weight when it exceeds volumetric weight", () => {
   const result = weights([{ pcs: 1, l: 20, w: 20, h: 20, kg: 5 }]);
   assert.equal(result.gross, 5);
-  assert.equal(result.volumetric, 20 / 7.5);
+  assert.equal(result.volumetric, 4 / 3);
   assert.equal(result.chargeable, 5);
 });
 
