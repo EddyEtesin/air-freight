@@ -5,7 +5,7 @@ import { weights, type Item } from "@/lib/pricing";
 import { submitRfq } from "./actions";
 
 const box = "w-full rounded-md border p-2";
-const empty: Item = { pcs: 1, l: 1, w: 1, h: 1, kg: 1 };
+const empty: Item = { pcs: 1, l: 0, w: 0, h: 0, kg: 0 };
 const fields = [["pcs", "Pieces"], ["l", "Length cm"], ["w", "Width cm"], ["h", "Height cm"], ["kg", "Total kg"]] as const;
 const MAX_ITEMS = 20;
 
@@ -46,7 +46,6 @@ export default function Quote() {
           </label>
         ))}
       </div>
-
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Cargo details</h2><p className="text-xs text-slate-500">{items.length} of {MAX_ITEMS} items</p></div>
         {items.map((item, index) => (
@@ -68,14 +67,12 @@ export default function Quote() {
           <p>Chargeable weight: <strong>{weight.chargeable} kg</strong></p>
         </div>
       </section>
-
       <section className="space-y-3 border-t pt-4">
         <h2 className="font-bold">Additional services</h2>
         <Option name="pickup" label="Pick up cargo from my address" field="pickupAddress" hint="Full pickup address" />
         <Option name="delivery" label="Deliver cargo to the recipient" field="deliveryAddress" hint="Full delivery address" />
         <Option name="insure" label="Request cargo insurance" field="value" hint="Declared value of goods in naira" type="number" />
       </section>
-
       <section className="grid gap-3 border-t pt-4 sm:grid-cols-2">
         <label className="text-sm">Email address<input name="email" type="email" required maxLength={254} autoComplete="email" placeholder="you@example.com" className={box + " mt-1"} /></label>
         <label className="text-sm">Phone number<input name="phone" required pattern="\+234[0-9]{10}" placeholder="+2348031234567" className={box + " mt-1"} /></label>
