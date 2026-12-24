@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+:root { color-scheme: light; }
+
+@layer base {
+  body {
+    background: #f8fafc;
+    color: #0f172a;
+    font-family: var(--font-space), sans-serif;
+  }
+  h1 { color: #1e3a8a; }
+  input, select, textarea {
+    background: white;
+    border-color: #cbd5e1;
+  }
+}
+
+@layer components {
+  main form {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.5rem;
+  }
+}
