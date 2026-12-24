@@ -6,24 +6,32 @@ import { weights } from "@/lib/pricing";
 
 export async function submitRfq(input: unknown) {
   const parsed = rfqSchema.safeParse(input);
-  if (!parsed.success) return "Check your entries. Origin and destination must differ, and the phone needs +234 and 10 digits.";
-  const r = parsed.data;
+  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Please check your entries.";
+  const request = parsed.data;
 
   const { data: { user } } = await (await supabaseServer()).auth.getUser();
   const { data, error } = await supabaseAdmin().from("rfqs").insert({
     shipper_id: user?.id ?? null,
-    contact_email: r.email,
-    contact_phone: r.phone,
-    origin: r.origin,
-    destination: r.destination,
-    details: { items: r.items, pickup: !!r.pickup, delivery: !!r.delivery, insure: !!r.insure,
-    pickupAddress: r.pickupAddress, deliveryAddress: r.deliveryAddress, value: r.value },
-    chargeable_kg: weights(r.items).chargeable,
+    contact_email: request.email,
+    contact_phone: request.phone,
+    origin: request.origin,
+    destination: request.destination,
+    details: {
+      items: request.items,
+      pickup: !!request.pickup,
+      delivery: !!request.delivery,
+      insure: !!request.insure,
+      pickupAddress: request.pickupAddress,
+      deliveryAddress: request.deliveryAddress,
+      value: request.value,
+    },
+    chargeable_kg: weights(request.items).chargeable,
   }).select("id").single();
 
   if (error) {
-    console.error(error.message);
+    console.error("RFQ submission failed:", error.message);
     return "We could not save your request. Please try again.";
   }
-  return `Request sent. Your reference is SG-RFQ-${data.id.slice(0, 8).toUpperCase()}.`;
+
+  return `Request received. Your reference is SG-RFQ-${data.id.slice(0, 8).toUpperCase()}.`;
 }
