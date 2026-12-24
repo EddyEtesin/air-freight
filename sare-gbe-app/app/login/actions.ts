@@ -84,7 +84,27 @@ export async function authenticateCustomer(form: FormData) {
   }
 
   if (intent === "signup") {
-    redirect("/login?message=Your account request was received. Check your email to confirm your account.");
+    const userId = result.data.user?.id;
+
+    // With Confirm email disabled, Supabase returns an active session and the
+    // new customer can enter the portal immediately. With confirmation enabled,
+    // the session is null and the customer must follow the email link.
+    if (result.data.session && userId) {
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (profileError || !canAccessCustomerWorkspace(profile?.role)) {
+        await supabase.auth.signOut();
+        redirect("/login?message=Your account could not be assigned customer access. Please contact support.");
+      }
+
+      redirect("/dashboard?message=Your customer account is ready.");
+    }
+
+    redirect("/login?message=Check your email to confirm your customer account.");
   }
 
   redirect("/login?message=Check your email for a secure sign-in link");
