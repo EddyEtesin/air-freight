@@ -420,3 +420,16 @@ revoke execute on function public.update_shipment_status(uuid, uuid, public.rfq_
   from public, anon, authenticated;
 grant execute on function public.update_shipment_status(uuid, uuid, public.rfq_status, text, text, text)
   to service_role;
+
+
+-- Private storage for proof-of-delivery documents.
+insert into storage.buckets (
+  id, name, public, file_size_limit, allowed_mime_types
+) values (
+  'proof-of-delivery', 'proof-of-delivery', false, 5242880,
+  array['application/pdf', 'image/jpeg', 'image/png']
+)
+on conflict (id) do update
+set public = false,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
