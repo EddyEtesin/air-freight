@@ -3,49 +3,67 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 
-async function auth(form: FormData) {
-  "use server";
-  const input = z.object({
-    email: z.string().email(),
-    password: z.string(),
-    intent: z.enum(["login", "signup", "magic"]),
-  }).safeParse(Object.fromEntries(form));
-  if (!input.success) redirect("/login?message=Enter a valid email");
-
-  const { email, password, intent } = input.data;
-  if (intent !== "magic" && password.length < 8) redirect("/login?message=Password needs 8 characters");
-
-  const supabase = await supabaseServer();
-  const emailRedirectTo = "http://localhost:3000/auth/callback";
-  const { error } =
-    intent === "login" ? await supabase.auth.signInWithPassword({ email, password })
-    : intent === "signup" ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo } })
-    : await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo } });
-
-  if (error) redirect("/login?message=" + encodeURIComponent(error.message));
-  redirect(intent === "login" ? "/dashboard" : "/login?message=Check your email");
+function safeNextPath(value: FormDataEntryValue | null) {
+  const path = typeof value === "string" ? value : "";
+  return path.startsWith("/") && !path.startsWith("//") ? path : "/dashboard";
 }
 
-type Params = Promise<{ message?: string }>;
+async function auth(form: FormData) {
+  "use server";
+
+  const input = z.object({
+    email: z.string().trim().email(),
+    password: z.string().optional().default(""),
+    intent: z.enum(["login", "signup", "magic"]),
+    next: z.string().optional(),
+  }).safeParse(Object.fromEntries(form));
+
+  if (!input.success) redirect("/login?message=Enter a valid email address");
+
+  const { email, password, intent, next } = input.data;
+  if (intent !== "magic" && password.length < 8) {
+    redirect("/login?message=Password needs at least 8 characters");
+  }
+
+  const appUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL;
+  if (!appUrl) redirect("/login?message=The application URL has not been configured");
+
+  const emailRedirectTo = new URL("/auth/callback", appUrl).toString();
+  const supabase = await supabaseServer();
+
+  const { error } =
+    intent === "login"
+      ? await supabase.auth.signInWithPassword({ email, password })
+      : intent === "signup"
+        ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo } })
+        : await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo } });
+
+  if (error) redirect("/login?message=" + encodeURIComponent(error.message));
+  if (intent === "login") redirect(safeNextPath(next));
+  redirect("/login?message=Check your email for the next step");
+}
+
+type Params = Promise<{ message?: string; next?: string }>;
 
 async function Message({ searchParams }: { searchParams: Params }) {
   const { message } = await searchParams;
-  return message ? <p role="status">{message}</p> : null;
+  return message ? <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{message}</p> : null;
 }
 
 export default function Login({ searchParams }: { searchParams: Params }) {
-  const input = "w-full border rounded-md p-3";
+  const input = "w-full rounded-md border p-3";
   return (
-    <form action={auth} className="max-w-sm mx-auto p-6 space-y-3">
-      <h1 className="text-2xl font-bold">Sáré-gbé</h1>
-      <Suspense>
-        <Message searchParams={searchParams} />
-      </Suspense>
-      <input className={input} name="email" type="email" placeholder="Email" required />
-      <input className={input} name="password" type="password" placeholder="Password" />
-      <button className="w-full rounded-md bg-amber-500 text-slate-900 p-3 font-semibold" name="intent" value="login">Log in</button>
-      <button className="w-full border rounded-md p-3" name="intent" value="signup">Create account</button>
-      <button className="w-full underline" name="intent" value="magic">Email me a login link</button>
+    <form action={auth} className="mx-auto max-w-sm space-y-3 p-6">
+      <h1 className="text-2xl font-bold">Sign in to Sáré-gbé</h1>
+      <p className="text-sm text-slate-600">Manage your freight requests, quotations and shipments.</p>
+      <Suspense><Message searchParams={searchParams} /></Suspense>
+      <input className={input} name="email" type="email" placeholder="Email address" autoComplete="email" required />
+      <input className={input} name="password" type="password" placeholder="Password (8 characters minimum)" autoComplete="current-password" />
+      <input type="hidden" name="next" value="" />
+      <button className="w-full rounded-md bg-amber-500 p-3 font-semibold text-slate-950" name="intent" value="login">Log in</button>
+      <button className="w-full rounded-md border p-3" name="intent" value="signup">Create account</button>
+      <button className="w-full p-2 text-sm underline" name="intent" value="magic">Email me a login link</button>
+      <p className="text-center text-sm"><a href="/login/reset" className="underline">Forgot your password?</a></p>
     </form>
   );
 }
