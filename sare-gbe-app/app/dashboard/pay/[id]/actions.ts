@@ -4,6 +4,7 @@ import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
 import { interpretPaystackVerification } from "@/lib/paystack-verify.mjs";
+import { canAccessCustomerWorkspace } from "@/lib/workspace-access.mjs";
 
 const idSchema = z.string().uuid();
 
@@ -11,6 +12,8 @@ export async function startPayment(form: FormData) {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user?.email) redirect("/login");
+  const { data: customerProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!canAccessCustomerWorkspace(customerProfile?.role)) redirect("/ops?message=Use a customer account for payments.");
 
   const parsedId = idSchema.safeParse(form.get("id"));
   if (!parsedId.success) redirect("/dashboard?message=Invalid shipment reference");
@@ -110,6 +113,8 @@ export async function verifyPaystackPayment(form: FormData) {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const { data: customerProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!canAccessCustomerWorkspace(customerProfile?.role)) redirect("/ops?message=Use a customer account to verify payments.");
 
   const parsedReference = paymentReferenceSchema.safeParse(form.get("reference"));
   if (!parsedReference.success) {
@@ -263,6 +268,8 @@ export async function submitBankTransfer(form: FormData) {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const { data: customerProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!canAccessCustomerWorkspace(customerProfile?.role)) redirect("/ops?message=Use a customer account for bank transfers.");
   if (!process.env.BANK_TRANSFER_BANK_NAME || !process.env.BANK_TRANSFER_ACCOUNT_NAME || !process.env.BANK_TRANSFER_ACCOUNT_NUMBER) {
     redirect("/dashboard?message=Bank transfer is not configured. Please use Paystack.");
   }
