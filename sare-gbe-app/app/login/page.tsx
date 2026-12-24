@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
+import { canAccessCustomerWorkspace, canAccessOperationsWorkspace, getWorkspaceHome } from "@/lib/workspace-access.mjs";
 
 function safeNextPath(value: string | null | undefined) {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\\\")) {
@@ -41,15 +42,41 @@ async function auth(form: FormData) {
   callback.searchParams.set("next", safeNextPath(next));
   const supabase = await supabaseServer();
 
-  const { error } =
+  const authResult =
     intent === "login"
       ? await supabase.auth.signInWithPassword({ email, password })
       : intent === "signup"
         ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: callback.toString() } })
         : await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: callback.toString() } });
 
-  if (error) redirect("/login?message=" + encodeURIComponent(error.message));
-  if (intent === "login") redirect(safeNextPath(next));
+  if (authResult.error) redirect("/login?message=" + encodeURIComponent(authResult.error.message));
+
+  if (intent === "login") {
+    const userId = authResult.data.user?.id;
+    if (!userId) redirect("/login?message=Could not identify the signed-in account");
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .single();
+
+    if (profileError || !profile?.role) {
+      await supabase.auth.signOut();
+      redirect("/login?message=Your account profile could not be loaded. Contact support.");
+    }
+
+    const destination = safeNextPath(next);
+    if (canAccessCustomerWorkspace(profile.role)) {
+      redirect(destination.startsWith("/ops") ? "/dashboard" : destination);
+    }
+    if (canAccessOperationsWorkspace(profile.role)) {
+      redirect(destination.startsWith("/ops") ? destination : getWorkspaceHome(profile.role));
+    }
+    await supabase.auth.signOut();
+    redirect("/login?message=Your account does not have an assigned workspace.");
+  }
+
   redirect("/login?message=Check your email for the next step");
 }
 
