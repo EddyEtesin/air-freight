@@ -10,7 +10,7 @@ async function Queue({ searchParams }: { searchParams: Params }) {
   await connection();
   const { message } = await searchParams;
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("rfqs").select("*").eq("status", "RFQ_SUBMITTED").order("created_at");
+  const { data } = await supabase.from("rfqs").select("*").eq("status", "RFQ_SUBMITTED").is("archived_at", null).order("created_at");
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
