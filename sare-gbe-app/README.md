@@ -48,8 +48,9 @@ Apply the SQL migrations in order from the project root:
 4. `supabase/migrations/004_workflow_hardening.sql`
 5. `supabase/migrations/005_payment_confirmation_ambiguity_fix.sql`
 6. `supabase/migrations/006_customer_request_archiving.sql`
+7. `supabase/migrations/007_archive_role_guard.sql`
 
-Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Migration 006 adds customer request archiving, blocks removal while payments are pending or confirmed, hides archived requests from the pricing queue, and adds database-side role and archive checks to quote creation and payment reservation. Existing projects should apply migrations 005 and 006 in order after migration 004.
+Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Migration 006 adds customer request archiving, blocks removal while payments are pending or confirmed, hides archived requests from the pricing queue, and adds database-side role and archive checks to quote creation and payment reservation. Migration 007 tightens the archive RPC so only authenticated `shipper` accounts can archive requests. Existing projects that have applied migration 006 should apply migration 007 next.
 
 Configure Supabase Auth URL settings:
 
