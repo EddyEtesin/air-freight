@@ -1,10 +1,11 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { updateProfile } from "./actions";
 
 type Params = Promise<{ message?: string }>;
 
-export default async function Profile({ searchParams }: { searchParams: Params }) {
+async function ProfileContent({ searchParams }: { searchParams: Params }) {
   await connection();
   const { message } = await searchParams;
   const supabase = await supabaseServer();
@@ -33,4 +34,8 @@ export default async function Profile({ searchParams }: { searchParams: Params }
       <button className="rounded-md bg-amber-500 px-5 py-3 font-semibold">Save profile</button>
     </form>
   );
+}
+
+export default function Profile({ searchParams }: { searchParams: Params }) {
+  return <Suspense fallback={<p>Loading profile...</p>}><ProfileContent searchParams={searchParams} /></Suspense>;
 }
