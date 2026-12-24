@@ -61,8 +61,8 @@ export default function Login({ searchParams }: { searchParams: Params }) {
     <form action={auth} className="mx-auto max-w-sm space-y-3 p-6">
       <h1 className="text-2xl font-bold">Sign in to Sáré-gbé</h1>
       <p className="text-sm text-slate-600">Manage your freight requests, quotations and shipments.</p>
-      <Suspense><Message searchParams={searchParams} /></Suspense>
-      <Suspense><NextPath searchParams={searchParams} /></Suspense>
+      <Suspense fallback={null}><Message searchParams={searchParams} /></Suspense>
+      <Suspense fallback={null}><NextPath searchParams={searchParams} /></Suspense>
       <input className={input} name="email" type="email" placeholder="Email address" autoComplete="email" required />
       <input className={input} name="password" type="password" placeholder="Password (8 characters minimum)" autoComplete="current-password" />
       <button className="w-full rounded-md bg-amber-500 p-3 font-semibold text-slate-950" name="intent" value="login">Log in</button>
