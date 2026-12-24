@@ -4,7 +4,7 @@ import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
 
-const money = z.coerce.number().finite().min(0).max(100_000_000);
+const money = z.coerce.number().min(0).max(100_000_000);
 const schema = z.object({
   id: z.string().uuid(),
   buy: money.positive(),
