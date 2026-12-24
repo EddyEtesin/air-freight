@@ -50,7 +50,7 @@ export async function startPayment(form: FormData) {
     const callbackUrl = new URL("/dashboard", appUrl);
     callbackUrl.searchParams.set(
       "message",
-      "You have returned from Paystack. We are verifying your payment. Please do not start another payment.",
+      "You have returned from Paystack. Check your payment status on the shipment dashboard before trying again.",
     );
 
     response = await fetch("https://api.paystack.co/transaction/initialize", {
