@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 
-type Params = Promise<{ message?: string }>;
 type AuditRow = {
   id: number;
   actor_id: string | null;
