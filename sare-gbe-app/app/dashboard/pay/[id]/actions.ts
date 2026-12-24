@@ -89,6 +89,9 @@ export async function submitBankTransfer(form: FormData) {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  if (!process.env.BANK_TRANSFER_BANK_NAME || !process.env.BANK_TRANSFER_ACCOUNT_NAME || !process.env.BANK_TRANSFER_ACCOUNT_NUMBER) {
+    redirect("/dashboard?message=Bank transfer is not configured. Please use Paystack.");
+  }
 
   const parsedId = idSchema.safeParse(form.get("id"));
   const receipt = form.get("receipt");
