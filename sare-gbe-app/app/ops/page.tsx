@@ -1,3 +1,47 @@
-export default function Page() {
-  return <h1 className="p-6 text-2xl">Staff operations</h1>;
+import Link from "next/link";
+import { connection } from "next/server";
+import { supabaseServer } from "@/lib/supabase";
+
+async function countStatus(supabase: Awaited<ReturnType<typeof supabaseServer>>, status: string) {
+  const { count, error } = await supabase.from("rfqs")
+    .select("id", { count: "exact", head: true })
+    .eq("status", status);
+  if (error) return null;
+  return count ?? 0;
+}
+
+export default async function OperationsHome() {
+  await connection();
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return <p>Please sign in.</p>;
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+
+  const [newRequests, quoted, booked, inTransit] = await Promise.all([
+    countStatus(supabase, "RFQ_SUBMITTED"),
+    countStatus(supabase, "QUOTED"),
+    countStatus(supabase, "PAID_AND_BOOKED"),
+    countStatus(supabase, "DEPARTED_ORIGIN"),
+  ]);
+
+  const cards = [
+    { label: "Requests awaiting pricing", value: newRequests, href: "/ops/rfqs" },
+    { label: "Quotes awaiting customer action", value: quoted, href: "/ops/rfqs" },
+    { label: "Recently booked shipments", value: booked, href: "/ops/dispatch" },
+    { label: "Departed shipments", value: inTransit, href: "/ops/dispatch" },
+  ];
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-8">
+      <div><p className="text-sm font-semibold uppercase tracking-widest text-amber-700">Staff workspace</p><h1 className="mt-1 text-3xl font-bold">Operations overview</h1><p className="mt-2 text-sm text-slate-600">Signed in as {profile?.role?.replaceAll("_", " ") ?? "staff"}.</p></div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map((card) => <Link key={card.label} href={card.href} className="rounded-lg border border-slate-200 bg-white p-5 hover:border-amber-400"><p className="text-sm text-slate-600">{card.label}</p><p className="mt-3 text-3xl font-bold">{card.value ?? "—"}</p></Link>)}
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        {profile?.role && ["pricing_desk", "admin"].includes(profile.role) && <Link href="/ops/rfqs" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Open pricing desk →</Link>}
+        {profile?.role && ["finance", "admin"].includes(profile.role) && <Link href="/ops/payments" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Review bank transfers →</Link>}
+        {profile?.role && ["ops_agent", "admin"].includes(profile.role) && <Link href="/ops/dispatch" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Manage dispatch →</Link>}
+      </div>
+    </div>
+  );
 }
