@@ -11,10 +11,17 @@ function matchesPath(pathname: string, base: string) {
   return pathname === base || pathname.startsWith(`${base}/`);
 }
 
-function redirectWithMessage(request: NextRequest, destination: string, message: string) {
+function redirectWithMessage(
+  request: NextRequest,
+  response: NextResponse,
+  destination: string,
+  message: string,
+) {
   const url = new URL(destination, request.url);
   url.searchParams.set("message", message);
-  return NextResponse.redirect(url);
+  const redirect = NextResponse.redirect(url);
+  response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+  return redirect;
 }
 
 export async function proxy(request: NextRequest) {
@@ -59,26 +66,28 @@ export async function proxy(request: NextRequest) {
     .single();
 
   if (error || !profile?.role) {
-    return NextResponse.redirect(new URL("/login?message=Your account profile could not be loaded", request.url));
+    const login = NextResponse.redirect(new URL("/login?message=Your account profile could not be loaded", request.url));
+    response.cookies.getAll().forEach((cookie) => login.cookies.set(cookie));
+    return login;
   }
 
   const role = profile.role as string;
 
   if (isQuotePath && !canAccessCustomerWorkspace(role)) {
-    return redirectWithMessage(request, getWorkspaceHome(role), "Staff accounts must use the staff workspace. Sign in with a customer account to request a quotation.");
+    return redirectWithMessage(request, response, getWorkspaceHome(role), "Staff accounts must use the staff workspace. Sign in with a customer account to request a quotation.");
   }
 
   if (isCustomerPath && !canAccessCustomerWorkspace(role)) {
-    return redirectWithMessage(request, getWorkspaceHome(role), "The customer portal is available only to customer accounts.");
+    return redirectWithMessage(request, response, getWorkspaceHome(role), "The customer portal is available only to customer accounts.");
   }
 
   if (isOperationsPath) {
     if (!canAccessOperationsWorkspace(role)) {
-      return redirectWithMessage(request, getWorkspaceHome(role), "The staff workspace is available only to authorised staff accounts.");
+      return redirectWithMessage(request, response, getWorkspaceHome(role), "The staff workspace is available only to authorised staff accounts.");
     }
 
     if (!canAccessOperationsPath(role, pathname)) {
-      return redirectWithMessage(request, "/ops", "Your staff role does not have access to that section.");
+      return redirectWithMessage(request, response, "/ops", "Your staff role does not have access to that section.");
     }
   }
 
