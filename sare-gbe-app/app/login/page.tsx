@@ -3,9 +3,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 
-function safeNextPath(value: FormDataEntryValue | null) {
-  const path = typeof value === "string" ? value : "";
-  return path.startsWith("/") && !path.startsWith("//") ? path : "/dashboard";
+function safeNextPath(value: string | null | undefined) {
+  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
 }
 
 async function auth(form: FormData) {
@@ -28,15 +27,16 @@ async function auth(form: FormData) {
   const appUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL;
   if (!appUrl) redirect("/login?message=The application URL has not been configured");
 
-  const emailRedirectTo = new URL("/auth/callback", appUrl).toString();
+  const callback = new URL("/auth/callback", appUrl);
+  callback.searchParams.set("next", safeNextPath(next));
   const supabase = await supabaseServer();
 
   const { error } =
     intent === "login"
       ? await supabase.auth.signInWithPassword({ email, password })
       : intent === "signup"
-        ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo } })
-        : await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo } });
+        ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: callback.toString() } })
+        : await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: callback.toString() } });
 
   if (error) redirect("/login?message=" + encodeURIComponent(error.message));
   if (intent === "login") redirect(safeNextPath(next));
@@ -50,6 +50,11 @@ async function Message({ searchParams }: { searchParams: Params }) {
   return message ? <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{message}</p> : null;
 }
 
+async function NextPath({ searchParams }: { searchParams: Params }) {
+  const { next } = await searchParams;
+  return <input type="hidden" name="next" value={safeNextPath(next)} />;
+}
+
 export default function Login({ searchParams }: { searchParams: Params }) {
   const input = "w-full rounded-md border p-3";
   return (
@@ -57,9 +62,9 @@ export default function Login({ searchParams }: { searchParams: Params }) {
       <h1 className="text-2xl font-bold">Sign in to Sáré-gbé</h1>
       <p className="text-sm text-slate-600">Manage your freight requests, quotations and shipments.</p>
       <Suspense><Message searchParams={searchParams} /></Suspense>
+      <Suspense><NextPath searchParams={searchParams} /></Suspense>
       <input className={input} name="email" type="email" placeholder="Email address" autoComplete="email" required />
       <input className={input} name="password" type="password" placeholder="Password (8 characters minimum)" autoComplete="current-password" />
-      <input type="hidden" name="next" value="" />
       <button className="w-full rounded-md bg-amber-500 p-3 font-semibold text-slate-950" name="intent" value="login">Log in</button>
       <button className="w-full rounded-md border p-3" name="intent" value="signup">Create account</button>
       <button className="w-full p-2 text-sm underline" name="intent" value="magic">Email me a login link</button>
