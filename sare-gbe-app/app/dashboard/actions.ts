@@ -35,3 +35,32 @@ export async function acceptQuote(form: FormData) {
   await db.from("audit_logs").insert({ actor_id: user.id, action: "quote_accepted", entity_id: id });
   redirect("/dashboard?message=Quotation accepted. You can now choose a payment method.");
 }
+
+export async function archiveRequest(form: FormData) {
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const parsedId = z.string().uuid().safeParse(form.get("id"));
+  if (!parsedId.success) {
+    redirect("/dashboard?message=Invalid request reference");
+  }
+
+  const { error } = await supabase.rpc("archive_own_rfq", {
+    p_rfq: parsedId.data,
+  });
+
+  if (error) {
+    console.error("Customer request archive failed:", error.message);
+    redirect(
+      "/dashboard?message=" +
+      encodeURIComponent(error.message.includes("payment must be resolved")
+        ? "This request cannot be removed while a payment is awaiting verification."
+        : error.message.includes("booked shipment")
+          ? "A booked shipment cannot be removed."
+          : "This request could not be removed. Please refresh and try again."),
+    );
+  }
+
+  redirect("/dashboard?message=Request removed from your active list.");
+}
