@@ -4,7 +4,17 @@ import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 
 function safeNextPath(value: string | null | undefined) {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\\\")) {
+    return "/dashboard";
+  }
+
+  try {
+    const target = new URL(value, "https://sare-gbe.invalid");
+    if (target.origin !== "https://sare-gbe.invalid") return "/dashboard";
+    return target.pathname + target.search + target.hash;
+  } catch {
+    return "/dashboard";
+  }
 }
 
 async function auth(form: FormData) {
