@@ -30,7 +30,8 @@ Fill in the Supabase URL and keys in `.env.local`. Do not commit `.env.local`, a
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key |
 | `SUPABASE_SECRET_KEY` | Server-only Supabase secret/service key |
 | `APP_URL` | Canonical site origin used in authentication and payment callbacks |
-| `PAYSTACK_SECRET_KEY` | Server-only Paystack secret key |
+| `PAYSTACK_SECRET_KEY` | Server-only Paystack API secret key |
+| `PAYSTACK_WEBHOOK_SECRET` | Optional Paystack webhook signing secret (`whsec_...`), required once Paystack sends `Paystack-Signature` |
 | `BANK_TRANSFER_BANK_NAME` | Optional bank transfer destination |
 | `BANK_TRANSFER_ACCOUNT_NAME` | Optional beneficiary account name |
 | `BANK_TRANSFER_ACCOUNT_NUMBER` | Optional beneficiary account number |
@@ -68,16 +69,28 @@ Configure the Paystack webhook URL as:
 
 `https://your-domain.example/api/webhooks/paystack`
 
-Subscribe to the `charge.success` event. The webhook verifies the HMAC signature and confirms a payment only when the payment reference, amount, currency, method and recorded payment time are acceptable.
+Subscribe to both `charge.success` and `charge.failed`. The successful-charge handler verifies the reference, amount, NGN currency and payment timestamp before confirming the database payment and issuing an AWB. A signed failed-charge event releases only a still-pending Paystack attempt so the customer can retry. Duplicate success notifications are safe because database confirmation is idempotent.
 
-Use Paystack test credentials and test transactions before switching to live credentials.
+### Webhook signature setup
+
+Paystack's current recommended signature is `Paystack-Signature`, signed with a separate webhook signing secret beginning `whsec_`. Generate a test-mode signing secret in Paystack Dashboard > Developers > API configuration > Webhook signing secrets, then set it as `PAYSTACK_WEBHOOK_SECRET` in `.env.local`.
+
+The handler verifies the timestamped signature against the raw request body, checks the five-minute timestamp window, and supports multiple `v1` signatures during secret rotation. It accepts the deprecated `X-Paystack-Signature` with `PAYSTACK_SECRET_KEY` only while the newer header is absent. Once your endpoint receives `Paystack-Signature`, do not remove `PAYSTACK_WEBHOOK_SECRET`. Keep the API secret key for Paystack API calls such as transaction initialisation.
+
+Test and live modes have separate webhook signing secrets. Use test credentials and test webhooks before switching to live credentials. Do not paste signing secrets or API keys into chat, source code, screenshots, or Git.
+
+For local development, use a temporary HTTPS tunnel such as ngrok and set the Paystack webhook endpoint to the tunnel URL plus `/api/webhooks/paystack`. Keep both the Next.js server and tunnel running during tests.
 
 ## Payments and shipment handling
 
 - Paystack payment references are reserved against the customer's own accepted RFQ.
+- The database reuses an existing pending reference to prevent duplicate payment attempts.
+- The dashboard hides payment actions while a Paystack attempt is pending and refreshes the status while waiting for the webhook.
+- The direct payment page also blocks a second checkout while an attempt is pending.
+- Failed-charge webhooks release only pending Paystack attempts, allowing a retry.
+- A shipment is marked paid and booked, and an AWB is generated, only after verified payment confirmation.
 - Bank-transfer receipts are stored in the private `receipts` bucket.
 - Only finance/admin staff can review bank-transfer requests.
-- A shipment AWB is created by the database confirmation function.
 - Only ops/admin staff can move shipments through the dispatch milestones.
 - Proof of delivery is stored in the private `proof-of-delivery` bucket and is required before marking a shipment delivered.
 
@@ -92,7 +105,7 @@ npm test
 npm run build
 ```
 
-The unit tests cover the chargeable-weight calculation. The application still needs an environment-backed integration test for Supabase Auth, Storage, database RPCs and Paystack webhooks.
+Tests cover chargeable-weight calculation and Paystack webhook signature verification. The application still needs environment-backed integration tests for Supabase Auth, Storage, database RPCs and Paystack webhook delivery.
 
 ## Pricing policy
 
@@ -100,8 +113,8 @@ The current quotation action calculates VAT at 7.5%. Confirm the applicable tax 
 
 ## Security reminders
 
-- Never commit `.env.local`, API keys, service-role keys or database credentials.
-- Keep Supabase secret keys and Paystack secret keys on the server.
+- Never commit `.env.local`, API keys, webhook signing secrets, service-role keys or database credentials.
+- Keep Supabase secret keys and Paystack API/webhook secrets on the server.
 - Keep private Storage buckets private.
 - Apply database migrations before deploying code that depends on their functions or buckets.
-- Test payment success, failed initialisation, duplicate webhooks, expired quotes, rejected transfers and role restrictions in a non-production environment.
+- Test payment success, failed initialisation, duplicate webhooks, expired quotes, failed charge retry, rejected transfers and role restrictions in a non-production environment.
