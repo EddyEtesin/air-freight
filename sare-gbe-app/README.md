@@ -63,7 +63,7 @@ The production origin in `APP_URL` must match the deployed site. Review the Supa
 
 New profiles are created with the `shipper` role. Staff roles are `pricing_desk`, `ops_agent`, `finance` and `admin`. Each profile has one role. Use separate user accounts for customer activity and staff duties. A user assigned a staff role sees the Operations link and can enter the staff areas permitted by that role, even if that same account also owns a customer request.
 
-The route guard, navigation and sensitive server actions enforce staff role permissions. Pricing is limited to `pricing_desk` and `admin`. Dispatch is limited to `ops_agent` and `admin`. Finance is limited to `finance` and `admin`. Assign staff roles only through a trusted administrative process in Supabase. Never expose the Supabase secret key or allow a customer-facing form to set a role.
+The customer workspace is reserved for the `shipper` role. Staff roles (`pricing_desk`, `ops_agent`, `finance`, and `admin`) use the Operations workspace and cannot open customer shipment or quotation routes. Customer accounts cannot open Operations. Staff navigation and operations links are limited to each role. Pricing is limited to `pricing_desk` and `admin`. Dispatch is limited to `ops_agent` and `admin`. Finance is limited to `finance` and `admin`. Administrators can access all staff sections but use a separate shipper account to test the customer experience. The route guard, navigation and sensitive server actions enforce these restrictions. Assign staff roles only through a trusted administrative process in Supabase. Never expose the Supabase secret key or allow a customer-facing form to set a role.
 
 ## Paystack setup
 
@@ -112,7 +112,7 @@ npm test
 npm run build
 ```
 
-Tests cover chargeable-weight calculation and Paystack webhook signature verification. The application still needs environment-backed integration tests for Supabase Auth, Storage, database RPCs and Paystack webhook delivery.
+Tests cover chargeable-weight calculation, Paystack webhook signature verification, Paystack transaction verification responses, and customer/staff workspace access rules. The application still needs environment-backed integration tests for Supabase Auth, Storage, database RPCs and Paystack webhook delivery.
 
 ## Pricing policy
 
