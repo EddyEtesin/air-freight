@@ -47,8 +47,9 @@ Apply the SQL migrations in order from the project root:
 3. `supabase/migrations/003_bank_transfer.sql`
 4. `supabase/migrations/004_workflow_hardening.sql`
 5. `supabase/migrations/005_payment_confirmation_ambiguity_fix.sql`
+6. `supabase/migrations/006_customer_request_archiving.sql`
 
-Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Existing projects that already applied migration 004 should apply migration 005 next.
+Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Migration 006 adds customer request archiving, blocks removal while payments are pending or confirmed, hides archived requests from the pricing queue, and adds database-side role and archive checks to quote creation and payment reservation. Existing projects should apply migrations 005 and 006 in order after migration 004.
 
 Configure Supabase Auth URL settings:
 
@@ -60,9 +61,9 @@ The production origin in `APP_URL` must match the deployed site. Review the Supa
 
 ### Staff roles
 
-New profiles are created with the `shipper` role. Staff roles are `pricing_desk`, `ops_agent`, `finance` and `admin`.
+New profiles are created with the `shipper` role. Staff roles are `pricing_desk`, `ops_agent`, `finance` and `admin`. Each profile has one role. Use separate user accounts for customer activity and staff duties. A user assigned a staff role sees the Operations link and can enter the staff areas permitted by that role, even if that same account also owns a customer request.
 
-Assign staff roles only through a trusted administrative process in Supabase. Never expose the Supabase secret key or allow a customer-facing form to set a role.
+The route guard, navigation and sensitive server actions enforce staff role permissions. Pricing is limited to `pricing_desk` and `admin`. Dispatch is limited to `ops_agent` and `admin`. Finance is limited to `finance` and `admin`. Assign staff roles only through a trusted administrative process in Supabase. Never expose the Supabase secret key or allow a customer-facing form to set a role.
 
 ## Paystack setup
 
@@ -81,6 +82,11 @@ The handler verifies the timestamped signature against the raw request body, che
 Test and live modes have separate webhook signing secrets. Use test credentials and test webhooks before switching to live credentials. Do not paste signing secrets or API keys into chat, source code, screenshots, or Git.
 
 For local development, use a temporary HTTPS tunnel such as ngrok and set the Paystack webhook endpoint to the tunnel URL plus `/api/webhooks/paystack`. Keep both the Next.js server and tunnel running during tests.
+
+
+## Customer request archiving
+
+Customers can remove eligible unbooked requests from their active list. This is a soft archive, not a permanent deletion. Related quotes, payment attempts and audit records are retained. Requests with pending or confirmed payments, or an issued shipment/AWB, cannot be archived. Archived requests are excluded from the customer's active list and the staff pricing queue.
 
 ## Payments and shipment handling
 
