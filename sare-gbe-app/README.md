@@ -46,8 +46,9 @@ Apply the SQL migrations in order from the project root:
 2. `supabase/migrations/002_send_quote.sql`
 3. `supabase/migrations/003_bank_transfer.sql`
 4. `supabase/migrations/004_workflow_hardening.sql`
+5. `supabase/migrations/005_payment_confirmation_ambiguity_fix.sql`
 
-Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates.
+Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Existing projects that already applied migration 004 should apply migration 005 next.
 
 Configure Supabase Auth URL settings:
 
