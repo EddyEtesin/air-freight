@@ -20,7 +20,7 @@ export default function PaymentStatusRefresh({ active }: { active: boolean }) {
 
   return (
     <p className="text-xs text-amber-800" aria-live="polite">
-      This page refreshes automatically. Use the button above to verify the transaction directly with Paystack.
+      This shipment status refreshes automatically while payment verification is pending.
     </p>
   );
 }
