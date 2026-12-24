@@ -1,9 +1,11 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { Plane } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase";
 import { logout } from "@/app/auth/logout";
 
 export default async function Header() {
+  await connection();
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   let role: string | null = null;
