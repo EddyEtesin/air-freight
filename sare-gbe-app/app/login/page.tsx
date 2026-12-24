@@ -98,7 +98,7 @@ export default function Login({ searchParams }: { searchParams: Params }) {
   return (
     <form action={auth} className="mx-auto max-w-sm space-y-3 p-6">
       <h1 className="text-2xl font-bold">Sign in to Sáré-gbé</h1>
-      <p className="text-sm text-slate-600">Manage your freight requests, quotations and shipments.</p>
+      <p className="text-sm text-slate-600">Sign in to the workspace assigned to your account. New sign-ups create customer accounts. Staff access is assigned separately by an administrator.</p>
       <Suspense fallback={null}><Message searchParams={searchParams} /></Suspense>
       <Suspense fallback={null}><NextPath searchParams={searchParams} /></Suspense>
       <input className={input} name="email" type="email" placeholder="Email address" autoComplete="email" required />
