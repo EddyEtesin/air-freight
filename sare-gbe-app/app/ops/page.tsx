@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
@@ -10,7 +11,7 @@ async function countStatus(supabase: Awaited<ReturnType<typeof supabaseServer>>,
   return count ?? 0;
 }
 
-export default async function OperationsHome() {
+async function OperationsContent() {
   await connection();
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
@@ -44,4 +45,8 @@ export default async function OperationsHome() {
       </div>
     </div>
   );
+}
+
+export default function OperationsHome() {
+  return <Suspense fallback={<p>Loading operations overview...</p>}><OperationsContent /></Suspense>;
 }
