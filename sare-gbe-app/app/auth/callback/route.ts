@@ -32,9 +32,11 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/login?message=Unable to verify the sign-in link. Request a new one.", url));
   }
 
-  // Password recovery is available to any account. All other callback flows
-  // from the public customer entry point must resolve to a shipper profile.
-  if (!next.startsWith("/login/reset")) {
+  // Only an explicitly initiated password-recovery callback may continue to
+  // the reset screen without the public customer-role check.
+  const isPasswordRecovery = url.searchParams.get("flow") === "recovery"
+    && new URL(next, url).pathname === "/login/reset";
+  if (!isPasswordRecovery) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.redirect(new URL("/login?message=We could not identify this account", url));
