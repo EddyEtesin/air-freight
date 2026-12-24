@@ -5,6 +5,7 @@ const RULES: [string, string[]][] = [
   ["/ops/rfqs", ["pricing_desk", "admin"]],
   ["/ops/payments", ["finance", "admin"]],
   ["/ops/dispatch", ["ops_agent", "admin"]],
+  ["/ops/audit", ["admin"]],
   ["/ops", ["pricing_desk", "ops_agent", "finance", "admin"]],
 ];
 
