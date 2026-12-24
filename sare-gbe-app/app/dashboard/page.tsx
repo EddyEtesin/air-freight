@@ -5,8 +5,33 @@ import ShipmentCard from "./ShipmentCard";
 import { supabaseServer } from "@/lib/supabase";
 
 type Params = Promise<{ message?: string }>;
-const naira = (amount: number) => "₦" + amount.toLocaleString("en-NG", { maximumFractionDigits: 2 });
-const statusLabel = (status: string) => status.replaceAll("_", " ").toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+type Quote = {
+  id: string;
+  breakdown: Record<string, number>;
+  total_kobo: number;
+  valid_until: string;
+  created_at: string;
+};
+type ShipmentRequest = {
+  id: string;
+  origin: string;
+  destination: string;
+  status: string;
+  created_at: string;
+  quotes: Quote[];
+  shipments: {
+    awb: string;
+    flight_number: string | null;
+    recipient_name: string | null;
+  } | null;
+  shipment_milestones: { status: string; created_at: string }[];
+  payments: {
+    method: string;
+    status: string;
+    created_at: string;
+    gateway_reference: string | null;
+  }[];
+};
 
 async function List({ searchParams }: { searchParams: Params }) {
   await connection();
