@@ -3,13 +3,22 @@ import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
 import { rfqSchema } from "@/lib/validations";
 import { weights } from "@/lib/pricing";
+import { canAccessCustomerWorkspace } from "@/lib/workspace-access.mjs";
 
 export async function submitRfq(input: unknown) {
   const parsed = rfqSchema.safeParse(input);
   if (!parsed.success) return parsed.error.issues[0]?.message ?? "Please check your entries.";
   const request = parsed.data;
 
-  const { data: { user } } = await (await supabaseServer()).auth.getUser();
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (user) {
+    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+    if (!canAccessCustomerWorkspace(profile?.role)) {
+      return "Staff accounts cannot submit customer freight requests. Please use a customer account.";
+    }
+  }
   const { data, error } = await supabaseAdmin().from("rfqs").insert({
     shipper_id: user?.id ?? null,
     contact_email: request.email,
