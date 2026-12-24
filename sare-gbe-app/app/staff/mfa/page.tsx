@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { isStaffRole } from "@/lib/staff-auth-core.mjs";
@@ -5,7 +6,7 @@ import StaffMfaPanel from "./StaffMfaPanel";
 
 type Params = Promise<{ message?: string }>;
 
-export default async function StaffMfaPage({ searchParams }: { searchParams: Params }) {
+async function StaffMfaContent({ searchParams }: { searchParams: Params }) {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/staff/sign-in");
@@ -40,5 +41,13 @@ export default async function StaffMfaPage({ searchParams }: { searchParams: Par
         message={message ?? null}
       />
     </main>
+  );
+}
+
+export default function StaffMfaPage({ searchParams }: { searchParams: Params }) {
+  return (
+    <Suspense fallback={<main className="mx-auto max-w-lg px-4 py-12"><div className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-white" /></main>}>
+      <StaffMfaContent searchParams={searchParams} />
+    </Suspense>
   );
 }
