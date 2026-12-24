@@ -161,23 +161,21 @@ declare
   p public.payments;
   q public.quotes;
 begin
+  -- Do not lock the payment row here. confirm_payment locks RFQ then payment,
+  -- matching reservation order and avoiding payment/RFQ lock inversion.
   select * into p
   from public.payments
-  where gateway_reference = p_reference
-  for update;
+  where gateway_reference = p_reference;
 
   if not found then
     raise exception 'unknown reference';
   end if;
-
   if p.method <> 'paystack' then
     raise exception 'payment method mismatch';
   end if;
-
   if p.status = 'confirmed' then
     return (select awb from public.shipments where rfq_id = p.rfq_id);
   end if;
-
   if p.status <> 'pending' then
     raise exception 'payment is no longer pending';
   end if;
@@ -191,7 +189,6 @@ begin
      or p.amount_kobo <> q.total_kobo then
     raise exception 'payment amount does not match';
   end if;
-
   if p_paid_at is null or p_paid_at > q.valid_until then
     raise exception 'payment was made after the quote expired';
   end if;
@@ -205,7 +202,8 @@ revoke execute on function public.confirm_paystack_payment(text, bigint, timesta
 grant execute on function public.confirm_paystack_payment(text, bigint, timestamptz)
   to service_role;
 
--- Keep confirmation idempotent and ensure the stored payment amount is also correct.
+-- Lock the RFQ before the payment row. This is the same order used by the
+-- payment reservation and bank-transfer submission functions.
 create or replace function public.confirm_payment(
   p_reference text,
   p_amount bigint,
@@ -219,8 +217,27 @@ as $$
 declare
   p public.payments;
   q public.quotes;
+  rfq_id uuid;
+  rfq_current_status public.rfq_status;
   code text;
 begin
+  select payments.rfq_id into rfq_id
+  from public.payments
+  where gateway_reference = p_reference;
+
+  if not found then
+    raise exception 'unknown reference';
+  end if;
+
+  select status into rfq_current_status
+  from public.rfqs
+  where id = rfq_id
+  for update;
+
+  if not found then
+    raise exception 'request not found';
+  end if;
+
   select * into p
   from public.payments
   where gateway_reference = p_reference
@@ -249,13 +266,7 @@ begin
     raise exception 'quote expired';
   end if;
 
-  perform 1
-  from public.rfqs
-  where id = p.rfq_id
-    and status in ('QUOTE_ACCEPTED', 'PAYMENT_VERIFYING')
-  for update;
-
-  if not found then
+  if rfq_current_status not in ('QUOTE_ACCEPTED', 'PAYMENT_VERIFYING') then
     raise exception 'not awaiting payment';
   end if;
 
@@ -422,19 +433,7 @@ grant execute on function public.update_shipment_status(uuid, uuid, public.rfq_s
   to service_role;
 
 
--- Private storage for proof-of-delivery documents.
-insert into storage.buckets (
-  id, name, public, file_size_limit, allowed_mime_types
-) values (
-  'proof-of-delivery', 'proof-of-delivery', false, 5242880,
-  array['application/pdf', 'image/jpeg', 'image/png']
-)
-on conflict (id) do update
-set public = false,
-    file_size_limit = excluded.file_size_limit,
-    allowed_mime_types = excluded.allowed_mime_types;
-
--- Create or update both private upload buckets idempotently.
+-- Private storage for receipts and proof-of-delivery documents.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('receipts', 'receipts', false, 5242880, array['application/pdf', 'image/jpeg', 'image/png'])
 on conflict (id) do update
