@@ -6,7 +6,8 @@ import { supabaseServer } from "@/lib/supabase";
 async function countStatus(supabase: Awaited<ReturnType<typeof supabaseServer>>, status: string) {
   const { count, error } = await supabase.from("rfqs")
     .select("id", { count: "exact", head: true })
-    .eq("status", status);
+    .eq("status", status)
+    .is("archived_at", null);
   if (error) return null;
   return count ?? 0;
 }
