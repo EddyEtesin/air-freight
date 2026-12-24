@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Chrome, Plane, ArrowLeft } from "lucide-react";
+import { Globe, Plane, ArrowLeft } from "lucide-react";
 import { authenticateCustomer, signInCustomerWithGoogle } from "./actions";
 
 type Params = Promise<{ message?: string; next?: string }>;
@@ -81,7 +81,7 @@ export default function Login({ searchParams }: { searchParams: Params }) {
 
           <form action={signInCustomerWithGoogle} className="mt-5">
             <button className="flex w-full items-center justify-center gap-3 rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2">
-              <Chrome size={18} /> Continue with Google
+              <Globe size={18} /> Continue with Google
             </button>
           </form>
 
