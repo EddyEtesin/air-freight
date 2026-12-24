@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
+import { interpretPaystackVerification } from "@/lib/paystack-verify.mjs";
 
 const idSchema = z.string().uuid();
 
@@ -98,6 +99,159 @@ export async function startPayment(form: FormData) {
   if (updateError) console.error("Could not save Paystack checkout URL:", updateError.message);
 
   redirect(checkoutUrl!);
+}
+
+const paymentReferenceSchema = z.string()
+  .min(1)
+  .max(100)
+  .regex(/^[A-Za-z0-9.=\-]+$/);
+
+export async function verifyPaystackPayment(form: FormData) {
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const parsedReference = paymentReferenceSchema.safeParse(form.get("reference"));
+  if (!parsedReference.success) {
+    redirect("/dashboard?message=Invalid payment reference");
+  }
+
+  const reference = parsedReference.data;
+  const db = supabaseAdmin();
+  const { data: payment, error: paymentError } = await db.from("payments")
+    .select("rfq_id, method, status, amount_kobo")
+    .eq("gateway_reference", reference)
+    .eq("method", "paystack")
+    .maybeSingle();
+
+  if (paymentError || !payment) {
+    console.error("Could not find Paystack payment for verification:", paymentError?.message);
+    redirect("/dashboard?message=We could not find this payment attempt");
+  }
+
+  const { data: ownedRfq, error: ownershipError } = await supabase.from("rfqs")
+    .select("id")
+    .eq("id", payment.rfq_id)
+    .eq("shipper_id", user.id)
+    .maybeSingle();
+
+  if (ownershipError || !ownedRfq) {
+    redirect("/dashboard?message=You are not authorised to verify this payment");
+  }
+
+  if (payment.status === "confirmed") {
+    redirect("/dashboard?message=Payment is confirmed. Your shipment has been booked.");
+  }
+  if (payment.status === "rejected") {
+    redirect("/dashboard?message=This payment attempt has already been rejected. You can try again.");
+  }
+  if (payment.status !== "pending") {
+    redirect("/dashboard?message=This payment is not awaiting verification");
+  }
+
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret) {
+    redirect("/dashboard?message=Payment verification is not configured");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${secret}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+  } catch (error) {
+    console.error("Paystack transaction verification request failed:", error);
+    redirect("/dashboard?message=Paystack could not be reached. Your payment remains pending. Please check again shortly.");
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    console.error("Paystack verification API returned an HTTP error:", response.status);
+    redirect("/dashboard?message=Paystack could not verify this payment yet. Your payment remains pending.");
+  }
+
+  const verification = interpretPaystackVerification(payload, {
+    reference,
+    amountKobo: Number(payment.amount_kobo),
+  });
+
+  if (verification.outcome === "invalid") {
+    console.error("Paystack verification response failed validation:", reference, verification.reason);
+    redirect("/dashboard?message=We could not safely verify this payment. It remains pending.");
+  }
+
+  if (verification.outcome === "success") {
+    const { error } = await db.rpc("confirm_paystack_payment", {
+      p_reference: reference,
+      p_amount: verification.amount,
+      p_paid_at: verification.paidAt,
+    });
+
+    if (error) {
+      console.error("Verified Paystack payment could not be booked:", reference, error.message);
+      redirect("/dashboard?message=Paystack confirms payment, but booking could not be completed. Please contact support.");
+    }
+
+    redirect("/dashboard?message=Payment verified successfully. Your shipment has been booked.");
+  }
+
+  if (verification.outcome === "failed") {
+    const { data: rejectedPayment, error: rejectError } = await db.from("payments")
+      .update({ status: "rejected", authorization_url: null })
+      .eq("gateway_reference", reference)
+      .eq("method", "paystack")
+      .eq("status", "pending")
+      .select("rfq_id")
+      .maybeSingle();
+
+    if (rejectError) {
+      console.error("Could not record verified Paystack failure:", reference, rejectError.message);
+      redirect("/dashboard?message=Paystack reports a failed payment, but we could not update its status. Please contact support.");
+    }
+
+    if (!rejectedPayment) {
+      const { data: latestPayment } = await db.from("payments")
+        .select("status")
+        .eq("gateway_reference", reference)
+        .maybeSingle();
+
+      if (latestPayment?.status === "confirmed") {
+        redirect("/dashboard?message=Payment is already confirmed. Your shipment has been booked.");
+      }
+      if (latestPayment?.status !== "rejected") {
+        redirect("/dashboard?message=Payment status changed while we were checking. Please refresh your dashboard.");
+      }
+    }
+
+    console.info("Paystack payment verified as unsuccessful:", {
+      reference,
+      status: verification.status,
+      gatewayResponse: verification.gatewayResponse,
+    });
+    redirect("/dashboard?message=Paystack confirms this payment did not complete. You can now try again.");
+  }
+
+  if (verification.outcome === "pending") {
+    redirect("/dashboard?message=Paystack still reports this payment as pending. Do not pay again yet. Check again shortly.");
+  }
+
+  if (verification.outcome === "review") {
+    redirect("/dashboard?message=Paystack reports that this payment was reversed. Please contact support before trying again.");
+  }
+
+  redirect("/dashboard?message=Paystack returned an unrecognised payment status. Please contact support before retrying.");
 }
 
 function validReceipt(file: File) {
