@@ -1,16 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-
-const RULES: [string, string[]][] = [
-  ["/ops/rfqs", ["pricing_desk", "admin"]],
-  ["/ops/payments", ["finance", "admin"]],
-  ["/ops/dispatch", ["ops_agent", "admin"]],
-  ["/ops/audit", ["admin"]],
-  ["/ops", ["pricing_desk", "ops_agent", "finance", "admin"]],
-];
+import {
+  canAccessCustomerWorkspace,
+  canAccessOperationsPath,
+  canAccessOperationsWorkspace,
+  getWorkspaceHome,
+} from "@/lib/workspace-access.mjs";
 
 function matchesPath(pathname: string, base: string) {
   return pathname === base || pathname.startsWith(`${base}/`);
+}
+
+function redirectWithMessage(request: NextRequest, destination: string, message: string) {
+  const url = new URL(destination, request.url);
+  url.searchParams.set("message", message);
+  return NextResponse.redirect(url);
 }
 
 export async function proxy(request: NextRequest) {
@@ -30,23 +34,51 @@ export async function proxy(request: NextRequest) {
     },
   );
 
+  const pathname = request.nextUrl.pathname;
+  const isQuotePath = matchesPath(pathname, "/quote");
+  const isCustomerPath = matchesPath(pathname, "/dashboard");
+  const isOperationsPath = matchesPath(pathname, "/ops");
+
   const { data: { user } } = await supabase.auth.getUser();
+
+  // Quotation requests remain available to signed-out customers.
   if (!user) {
+    if (isQuotePath) return response;
+
     const login = new URL("/login", request.url);
-    login.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
+    login.searchParams.set("next", pathname + request.nextUrl.search);
     return NextResponse.redirect(login);
   }
 
-  const rule = RULES.find(([path]) => matchesPath(request.nextUrl.pathname, path));
-  if (rule) {
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
+  if (!isQuotePath && !isCustomerPath && !isOperationsPath) return response;
 
-    if (error || !profile || !rule[1].includes(profile.role)) {
-      return NextResponse.redirect(new URL("/dashboard?message=You do not have access to that area", request.url));
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  if (error || !profile?.role) {
+    return NextResponse.redirect(new URL("/login?message=Your account profile could not be loaded", request.url));
+  }
+
+  const role = profile.role as string;
+
+  if (isQuotePath && !canAccessCustomerWorkspace(role)) {
+    return redirectWithMessage(request, getWorkspaceHome(role), "Staff accounts must use the staff workspace. Sign in with a customer account to request a quotation.");
+  }
+
+  if (isCustomerPath && !canAccessCustomerWorkspace(role)) {
+    return redirectWithMessage(request, getWorkspaceHome(role), "The customer portal is available only to customer accounts.");
+  }
+
+  if (isOperationsPath) {
+    if (!canAccessOperationsWorkspace(role)) {
+      return redirectWithMessage(request, getWorkspaceHome(role), "The staff workspace is available only to authorised staff accounts.");
+    }
+
+    if (!canAccessOperationsPath(role, pathname)) {
+      return redirectWithMessage(request, "/ops", "Your staff role does not have access to that section.");
     }
   }
 
@@ -54,5 +86,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/ops/:path*"],
+  matcher: ["/dashboard/:path*", "/ops/:path*", "/quote/:path*"],
 };
