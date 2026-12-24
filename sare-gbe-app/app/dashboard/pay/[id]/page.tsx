@@ -1,10 +1,11 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { startPayment, submitBankTransfer } from "./actions";
 
-export default async function Pay({ params }: { params: Promise<{ id: string }> }) {
+async function PayContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
   const supabase = await supabaseServer();
@@ -70,4 +71,8 @@ export default async function Pay({ params }: { params: Promise<{ id: string }> 
       <p className="text-xs text-slate-500">A shipment is booked only after payment has been verified.</p>
     </div>
   );
+}
+
+export default function Pay({ params }: { params: Promise<{ id: string }> }) {
+  return <Suspense fallback={<p>Loading payment options...</p>}><PayContent params={params} /></Suspense>;
 }
