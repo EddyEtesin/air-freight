@@ -5,9 +5,11 @@ import { rfqSchema } from "@/lib/validations";
 import { weights } from "@/lib/pricing";
 import { canAccessCustomerWorkspace } from "@/lib/workspace-access.mjs";
 
-export async function submitRfq(input: unknown) {
+export type SubmitRfqResult = { success: boolean; message: string };
+
+export async function submitRfq(input: unknown): Promise<SubmitRfqResult> {
   const parsed = rfqSchema.safeParse(input);
-  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Please check your entries.";
+  if (!parsed.success) return { success: false, message: parsed.error.issues[0]?.message ?? "Please check your entries." };
   const request = parsed.data;
 
   const supabase = await supabaseServer();
@@ -16,7 +18,7 @@ export async function submitRfq(input: unknown) {
   if (user) {
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
     if (!canAccessCustomerWorkspace(profile?.role)) {
-      return "Staff accounts cannot submit customer freight requests. Please use a customer account.";
+      return { success: false, message: "Staff accounts cannot submit customer freight requests. Please use a customer account." };
     }
   }
   const { data, error } = await supabaseAdmin().from("rfqs").insert({
@@ -39,8 +41,8 @@ export async function submitRfq(input: unknown) {
 
   if (error) {
     console.error("RFQ submission failed:", error.message);
-    return "We could not save your request. Please try again.";
+    return { success: false, message: "We could not save your request. Please try again." };
   }
 
-  return `Request received. Your reference is SG-RFQ-${data.id.slice(0, 8).toUpperCase()}.`;
+  return { success: true, message: `Request received. Your reference is SG-RFQ-${data.id.slice(0, 8).toUpperCase()}.` };
 }
