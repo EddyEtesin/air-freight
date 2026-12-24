@@ -14,8 +14,8 @@ export async function acceptQuote(form: FormData) {
 
   const id = parsedId.data;
   const db = supabaseAdmin();
-  const { data: rfq } = await db.from("rfqs").select("id, status")
-    .eq("id", id).eq("shipper_id", user.id).single();
+  const { data: rfq } = await db.from("rfqs").select("id, status, archived_at")
+    .eq("id", id).eq("shipper_id", user.id).is("archived_at", null).single();
   if (!rfq || rfq.status !== "QUOTED") redirect("/dashboard?message=This quotation is no longer available");
 
   const { data: quote } = await db.from("quotes").select("valid_until")
@@ -25,7 +25,7 @@ export async function acceptQuote(form: FormData) {
   }
 
   const { data, error } = await db.from("rfqs").update({ status: "QUOTE_ACCEPTED" })
-    .eq("id", id).eq("shipper_id", user.id).eq("status", "QUOTED").select("id");
+    .eq("id", id).eq("shipper_id", user.id).eq("status", "QUOTED").is("archived_at", null).select("id");
 
   if (error || !data?.length) {
     console.error("Quote acceptance failed:", error?.message);
