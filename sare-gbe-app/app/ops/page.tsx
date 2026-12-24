@@ -25,23 +25,27 @@ async function OperationsContent() {
     countStatus(supabase, "DEPARTED_ORIGIN"),
   ]);
 
+  const canPrice = profile?.role && ["pricing_desk", "admin"].includes(profile.role);
+  const canFinance = profile?.role && ["finance", "admin"].includes(profile.role);
+  const canDispatch = profile?.role && ["ops_agent", "admin"].includes(profile.role);
   const cards = [
-    { label: "Requests awaiting pricing", value: newRequests, href: "/ops/rfqs" },
-    { label: "Quotes awaiting customer action", value: quoted, href: "/ops/rfqs" },
-    { label: "Recently booked shipments", value: booked, href: "/ops/dispatch" },
-    { label: "Departed shipments", value: inTransit, href: "/ops/dispatch" },
+    { label: "Requests awaiting pricing", value: newRequests, href: "/ops/rfqs", allowed: canPrice },
+    { label: "Quotes awaiting customer action", value: quoted, href: "/ops/rfqs", allowed: canPrice },
+    { label: "Recently booked shipments", value: booked, href: "/ops/dispatch", allowed: canDispatch },
+    { label: "Departed shipments", value: inTransit, href: "/ops/dispatch", allowed: canDispatch },
   ];
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <div><p className="text-sm font-semibold uppercase tracking-widest text-amber-700">Staff workspace</p><h1 className="mt-1 text-3xl font-bold">Operations overview</h1><p className="mt-2 text-sm text-slate-600">Signed in as {profile?.role?.replaceAll("_", " ") ?? "staff"}.</p></div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => <Link key={card.label} href={card.href} className="rounded-lg border border-slate-200 bg-white p-5 hover:border-amber-400"><p className="text-sm text-slate-600">{card.label}</p><p className="mt-3 text-3xl font-bold">{card.value ?? "—"}</p></Link>)}
+        {cards.map((card) => card.allowed ? <Link key={card.label} href={card.href} className="rounded-lg border border-slate-200 bg-white p-5 hover:border-amber-400"><p className="text-sm text-slate-600">{card.label}</p><p className="mt-3 text-3xl font-bold">{card.value ?? "—"}</p></Link> : <div key={card.label} className="rounded-lg border border-slate-200 bg-slate-50 p-5"><p className="text-sm text-slate-600">{card.label}</p><p className="mt-3 text-3xl font-bold">{card.value ?? "—"}</p></div>)}
       </div>
       <div className="grid gap-4 md:grid-cols-3">
-        {profile?.role && ["pricing_desk", "admin"].includes(profile.role) && <Link href="/ops/rfqs" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Open pricing desk →</Link>}
-        {profile?.role && ["finance", "admin"].includes(profile.role) && <Link href="/ops/payments" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Review bank transfers →</Link>}
-        {profile?.role && ["ops_agent", "admin"].includes(profile.role) && <Link href="/ops/dispatch" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Manage dispatch →</Link>}
+        {canPrice && <Link href="/ops/rfqs" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Open pricing desk →</Link>}
+        {canFinance && <Link href="/ops/payments" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Review bank transfers →</Link>}
+        {canDispatch && <Link href="/ops/dispatch" className="rounded-lg bg-slate-950 p-5 font-semibold text-white">Manage dispatch →</Link>}
+        {profile?.role === "admin" && <Link href="/ops/audit" className="rounded-lg border border-slate-300 bg-white p-5 font-semibold">Review audit logs →</Link>}
       </div>
     </div>
   );
