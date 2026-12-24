@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, ShieldCheck, Smartphone } from "lucide-react";
+import Image from "next/image";
 import {
   enrollStaffAuthenticator,
   verifyStaffAuthenticator,
@@ -86,12 +87,12 @@ export default function StaffMfaPanel({
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
             <p className="mb-3 text-sm font-semibold text-slate-900">1. Scan this QR code</p>
             <div className="mx-auto flex h-52 w-52 items-center justify-center rounded-lg bg-white p-3">
-              <img src={enrollment.qrCodeDataUrl} alt="Authenticator setup QR code" className="h-full w-full object-contain" />
+              <Image src={enrollment.qrCodeDataUrl} alt="Authenticator setup QR code" width={208} height={208} unoptimized className="h-full w-full object-contain" />
             </div>
             <p className="mt-3 text-center text-xs text-slate-500">Scan with your authenticator app.</p>
           </div>
           <div className="rounded-lg border border-slate-200 p-4">
-            <p className="text-sm font-semibold text-slate-900">Can't scan the QR code?</p>
+            <p className="text-sm font-semibold text-slate-900">Cannot scan the QR code?</p>
             <p className="mt-1 text-xs text-slate-500">Enter this setup key manually in your authenticator app.</p>
             <code className="mt-2 block break-all rounded-md bg-slate-50 p-3 text-sm tracking-wider text-slate-800">{enrollment.secret}</code>
           </div>
