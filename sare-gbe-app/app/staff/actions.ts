@@ -76,7 +76,7 @@ export async function enrollStaffAuthenticator(): Promise<
   const verified = factors?.totp?.find((factor) => factor.status === "verified");
   if (verified) return { ok: false, message: "An authenticator is already enrolled. Enter its current code below." };
 
-  const unverified = factors?.totp?.filter((factor) => factor.status === "unverified") ?? [];
+  const unverified = factors?.all?.filter((factor) => factor.factor_type === "totp" && factor.status === "unverified") ?? [];
   for (const factor of unverified) {
     const { error } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
     if (error) {
