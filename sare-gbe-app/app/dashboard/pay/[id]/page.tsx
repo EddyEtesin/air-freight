@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { startPayment, submitBankTransfer } from "./actions";
+import PaymentStatusRefresh from "../../PaymentStatusRefresh";
 
 async function PayContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
@@ -13,7 +14,7 @@ async function PayContent({ params }: { params: Promise<{ id: string }> }) {
   if (!user) redirect("/login");
 
   const { data: rfq } = await supabase.from("rfqs")
-    .select("id, origin, destination, status, quotes(total_kobo, valid_until)")
+    .select("id, origin, destination, status, quotes(total_kobo, valid_until), payments(method, status, created_at)")
     .eq("id", id)
     .eq("shipper_id", user.id)
     .single();
@@ -27,6 +28,19 @@ async function PayContent({ params }: { params: Promise<{ id: string }> }) {
   const quote = [...quotes].sort((a, b) => String(b.valid_until).localeCompare(String(a.valid_until)))[0];
   if (!quote || new Date(quote.valid_until) <= new Date()) {
     return <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6"><h1 className="text-xl font-bold">Quotation expired</h1><p className="text-sm text-slate-600">Please contact the pricing team for an updated quotation.</p><Link href="/dashboard" className="underline">Return to your shipments</Link></div>;
+  }
+
+  const payments = Array.isArray(rfq.payments) ? rfq.payments : [];
+  const latestPayment = [...payments].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  if (latestPayment?.method === "paystack" && latestPayment.status === "pending") {
+    return (
+      <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6">
+        <h1 className="text-xl font-bold">Payment verification in progress</h1>
+        <p className="text-sm text-slate-600">We are waiting for Paystack to confirm this payment. Please do not make another payment. Your shipment will be booked automatically after verification.</p>
+        <PaymentStatusRefresh active />
+        <Link href="/dashboard" className="text-sm underline">Return to your shipments</Link>
+      </div>
+    );
   }
 
   const bankName = process.env.BANK_TRANSFER_BANK_NAME;
