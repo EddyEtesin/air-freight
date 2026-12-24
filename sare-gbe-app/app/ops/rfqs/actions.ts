@@ -22,7 +22,9 @@ export async function sendQuote(form: FormData) {
   if (!user) redirect("/login");
 
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  if (!profile || !["pricing_desk", "admin"].includes(profile.role)) redirect("/dashboard");
+  if (!profile || !["pricing_desk", "admin"].includes(profile.role)) redirect("/staff/sign-in");
+  const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (assurance?.currentLevel !== "aal2") redirect("/staff/mfa");
 
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) redirect("/ops/rfqs?message=Check the pricing values");
