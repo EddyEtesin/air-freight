@@ -4,6 +4,7 @@ import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase";
 import { acceptQuote } from "./actions";
 import Countdown from "./Countdown";
+import PaymentStatusRefresh from "./PaymentStatusRefresh";
 
 type Params = Promise<{ message?: string }>;
 type Quote = { id: string; breakdown: Record<string, number>; total_kobo: number; valid_until: string; created_at: string };
@@ -54,6 +55,9 @@ async function List({ searchParams }: { searchParams: Params }) {
         const quote = quotes[0];
         const milestones = [...(request.shipment_milestones ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at));
         const latestPayment = [...(request.payments ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+        const pendingPaystack = request.status === "QUOTE_ACCEPTED"
+          && latestPayment?.method === "paystack"
+          && latestPayment.status === "pending";
 
         return (
           <article key={request.id} className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
@@ -69,10 +73,17 @@ async function List({ searchParams }: { searchParams: Params }) {
                 ))}
                 <p className="flex justify-between border-t pt-2 font-bold"><span>Total</span><span>{naira(quote.total_kobo / 100)}</span></p>
                 {request.status === "QUOTED" && <><Countdown until={quote.valid_until} /><form action={acceptQuote}><input type="hidden" name="id" value={request.id} /><button className="w-full rounded-md bg-amber-500 p-3 font-semibold">Accept quotation</button></form></>}
-                {request.status === "QUOTE_ACCEPTED" && <Link href={`/dashboard/pay/${request.id}`} className="block rounded-md bg-amber-500 p-3 text-center font-semibold">Choose payment method</Link>}
+                {pendingPaystack && (
+                  <div role="status" className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-4">
+                    <p className="font-semibold text-amber-950">Payment verification in progress</p>
+                    <p className="text-sm text-amber-900">We are waiting for Paystack to confirm this payment. Please do not make another payment. This shipment will update automatically after verification.</p>
+                    <PaymentStatusRefresh active />
+                  </div>
+                )}
+                {request.status === "QUOTE_ACCEPTED" && !pendingPaystack && <Link href={`/dashboard/pay/${request.id}`} className="block rounded-md bg-amber-500 p-3 text-center font-semibold">Choose payment method</Link>}
               </div>
             )}
-            {latestPayment && <p className="text-sm text-slate-600">Latest payment: {latestPayment.method.replaceAll("_", " ")} ({latestPayment.status}).</p>}
+            {latestPayment && !pendingPaystack && <p className="text-sm text-slate-600">Latest payment: {latestPayment.method.replaceAll("_", " ")} ({latestPayment.status}).</p>}
             {request.shipments && (
               <div className="space-y-1 rounded-md bg-slate-50 p-3">
                 <p className="font-semibold">Airway bill: <span className="font-mono">{request.shipments.awb}</span></p>
