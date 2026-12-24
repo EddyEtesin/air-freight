@@ -46,6 +46,12 @@ export async function startPayment(form: FormData) {
 
   let response: Response;
   try {
+    const callbackUrl = new URL("/dashboard", appUrl);
+    callbackUrl.searchParams.set(
+      "message",
+      "You have returned from Paystack. We are verifying your payment. Please do not start another payment.",
+    );
+
     response = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
@@ -54,7 +60,7 @@ export async function startPayment(form: FormData) {
         amount: payment.amount_kobo,
         currency: "NGN",
         reference: payment.reference,
-        callback_url: new URL("/dashboard?message=Payment received. Your shipment will update after verification.", appUrl).toString(),
+        callback_url: callbackUrl.toString(),
       }),
       cache: "no-store",
     });
