@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const HUBS = ["LOS", "ABV", "PHC", "KAN", "ENU", "QUO", "QOW", "KAD"] as const;
 
-const positiveDimension = z.coerce.number().finite().positive().max(10000);
-const positiveWeight = z.coerce.number().finite().positive().max(10000);
+const positiveDimension = z.coerce.number().positive().max(10000);
+const positiveWeight = z.coerce.number().positive().max(10000);
 const address = z.string().trim().min(5, "Enter a more complete address").max(200);
 
 export const rfqSchema = z.object({
@@ -23,7 +23,7 @@ export const rfqSchema = z.object({
   insure: z.literal("on").optional(),
   pickupAddress: z.string().trim().max(200).optional(),
   deliveryAddress: z.string().trim().max(200).optional(),
-  value: z.coerce.number().finite().positive().max(100_000_000).optional(),
+  value: z.coerce.number().positive().max(100_000_000).optional(),
 }).superRefine((r, ctx) => {
   if (r.origin === r.destination) {
     ctx.addIssue({ code: "custom", path: ["destination"], message: "Origin and destination must differ." });
