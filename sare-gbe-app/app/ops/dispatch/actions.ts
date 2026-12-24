@@ -21,7 +21,9 @@ export async function updateShipment(form: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  if (!profile || !["ops_agent", "admin"].includes(profile.role)) redirect("/dashboard");
+  if (!profile || !["ops_agent", "admin"].includes(profile.role)) redirect("/staff/sign-in");
+  const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (assurance?.currentLevel !== "aal2") redirect("/staff/mfa");
 
   const parsed = schema.safeParse({
     id: form.get("id"),
