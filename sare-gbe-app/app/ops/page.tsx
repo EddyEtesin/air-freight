@@ -25,6 +25,20 @@ async function countStatus(supabase: SupabaseClient, status: string) {
   return count ?? 0;
 }
 
+async function countCargoAwaitingVerification(supabase: SupabaseClient) {
+  const { count, error } = await supabase.from("rfqs")
+    .select("id", { count: "exact", head: true })
+    .eq("requires_weight_verification", true)
+    .eq("cargo_verification_status", "awaiting_intake")
+    .is("archived_at", null);
+
+  if (error) {
+    console.error("Cargo verification count failed:", error.message);
+    return null;
+  }
+  return count ?? 0;
+}
+
 async function countStatuses(supabase: SupabaseClient, statuses: string[]) {
   const { count, error } = await supabase.from("rfqs")
     .select("id", { count: "exact", head: true })
@@ -49,11 +63,12 @@ async function OperationsContent() {
     .eq("id", user.id)
     .single();
 
-  const [newRequests, quoted, booked, inTransit] = await Promise.all([
+  const [newRequests, quoted, booked, inTransit, awaitingVerification] = await Promise.all([
     countStatus(supabase, "RFQ_SUBMITTED"),
     countStatus(supabase, "QUOTED"),
     countStatus(supabase, "PAID_AND_BOOKED"),
     countStatuses(supabase, ["DEPARTED_ORIGIN", "ARRIVED_DESTINATION", "OUT_FOR_DELIVERY"]),
+    countCargoAwaitingVerification(supabase),
   ]);
 
   const canPrice = profile?.role && ["pricing_desk", "admin"].includes(profile.role);
@@ -78,6 +93,12 @@ async function OperationsContent() {
       label: "Paid and booked",
       value: booked,
       detail: "Shipments awaiting terminal intake",
+      visible: Boolean(canDispatch),
+    },
+    {
+      label: "Cargo awaiting verification",
+      value: awaitingVerification,
+      detail: "Paid estimated quotes awaiting airport measurements",
       visible: Boolean(canDispatch),
     },
     {
@@ -106,6 +127,12 @@ async function OperationsContent() {
       title: "Bank transfers",
       description: "Review submitted receipts and confirm or reject transfers.",
       icon: <CreditCard size={20} aria-hidden="true" />,
+    },
+    canDispatch && {
+      href: "/ops/verification",
+      title: "Cargo verification",
+      description: "Record physical package dimensions and weight before issuing the AWB.",
+      icon: <Plane size={20} aria-hidden="true" />,
     },
     canDispatch && {
       href: "/ops/dispatch",
