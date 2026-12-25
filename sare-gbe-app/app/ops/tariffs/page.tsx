@@ -145,7 +145,7 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
 
       <section className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-          <div><h2 className="font-semibold">4. Create a zone-to-zone rate card</h2><p className="mt-1 text-xs text-slate-500">New rate cards are saved inactive until weight brackets are added.</p></div>
+          <div><h2 className="font-semibold">4. Create a zone-to-zone rate card</h2><p className="mt-1 text-xs text-slate-500">New rate cards are saved inactive until the carrier, zones, airport hubs, named weight brackets and required charges are ready.</p></div>
           <form action={saveRateCard} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Origin zone<select name="origin_zone_code" required className={input}><option value="">Choose zone</option>{zoneRows.map((zone) => <option key={zone.code} value={zone.code}>{zone.code}</option>)}</select></label>
             <label className="text-sm">Destination zone<select name="destination_zone_code" required className={input}><option value="">Choose zone</option>{zoneRows.map((zone) => <option key={zone.code} value={zone.code}>{zone.code}</option>)}</select></label>
