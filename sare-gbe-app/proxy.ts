@@ -2,9 +2,14 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 const RULES: [string, string[]][] = [
+  ["/ops/audit", ["admin"]],
+  ["/ops/transfers", ["finance", "admin"]],
+  ["/ops/verification", ["ops_agent", "admin"]],
+  ["/ops/dispatch", ["ops_agent", "admin"]],
+  ["/ops/tariffs", ["pricing_desk", "admin"]],
+  ["/ops/legacy", ["pricing_desk", "admin"]],
   ["/ops/rfqs", ["pricing_desk", "admin"]],
   ["/ops/payments", ["finance", "admin"]],
-  ["/ops/dispatch", ["ops_agent", "admin"]],
   ["/ops", ["pricing_desk", "ops_agent", "finance", "admin"]],
 ];
 
