@@ -13,7 +13,7 @@ const routes=["All Flights","LOS → ABV","LOS → PHC","LOS → KAN","ABV → L
 
 export default function DispatchManager({flights,cargo,carriers,airports,loadError}:Props){
   const [route,setRoute]=useState("All Flights");const [drawer,setDrawer]=useState(false);
-  const [targetManifest,setTargetManifest]=useState("");const [assignments,setAssignments]=useState<Record<string,string>>({});
+  const [assignments,setAssignments]=useState<Record<string,string>>({});
   const [busy,start]=useTransition();const [notice,setNotice]=useState("");
   const [form,setForm]=useState({flight_number:"",carrier_id:carriers[0]?.id??"",origin_iata:"LOS",destination_iata:"ABV",departure_at:"",ground_handler:"SAHCO Shed",payload_capacity_kg:"600"});
   const visible=useMemo(()=>flights.filter(f=>route==="All Flights"||f.origin_iata+" → "+f.destination_iata===route),[flights,route]);
