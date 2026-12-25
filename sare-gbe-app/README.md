@@ -48,9 +48,9 @@ Apply the SQL migrations in order from the project root:
 4. `supabase/migrations/004_workflow_hardening.sql`
 5. `supabase/migrations/005_payment_confirmation_ambiguity_fix.sql`
 6. `supabase/migrations/006_customer_request_archiving.sql`
-7. `supabase/migrations/007_archive_role_guard.sql`
+7. `supabase/migrations/007_archive_role_guard.sql`\n8. `supabase/migrations/008_air_freight_tariffs.sql`
 
-Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Migration 006 adds customer request archiving, blocks removal while payments are pending or confirmed, hides archived requests from the pricing queue, and adds database-side role and archive checks to quote creation and payment reservation. Migration 007 tightens the archive RPC so only authenticated `shipper` accounts can archive requests. Existing projects that have applied migration 006 should apply migration 007 next.
+Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Migration 006 adds customer request archiving, blocks removal while payments are pending or confirmed, hides archived requests from the pricing queue, and adds database-side role and archive checks to quote creation and payment reservation. Migration 007 tightens the archive RPC so only authenticated `shipper` accounts can archive requests. Existing projects that have applied migration 006 should apply migration 007 next. Migration 008 adds carrier-specific volumetric divisors, hub-to-zone assignments, default route rate cards, weight brackets, configurable surcharges and the database function used to save an instant quotation.
 
 Configure Supabase Auth URL settings:
 
@@ -106,6 +106,14 @@ Test and live modes have separate webhook signing secrets. Use test credentials 
 
 For local development, use a temporary HTTPS tunnel such as ngrok and set the Paystack webhook endpoint to the tunnel URL plus `/api/webhooks/paystack`. Keep both the Next.js server and tunnel running during tests.
 
+
+## Air-freight tariff setup and instant quotations
+
+After applying migration 008, sign in to the staff workspace with a `pricing_desk` or `admin` account and open **Tariff manager**. Configure the pricing zones, assign airport hubs to zones, add the air carrier with its volumetric divisor and weight-rounding rules, create a rate card for each origin/destination zone pair, add non-overlapping weight brackets, and add required documentation and airport-handling charges. Add any optional pickup, delivery, insurance or special-cargo surcharges that apply. Only activate a rate card after it has active brackets and the required charges. Customers receive an instant quote only when an active default rate card covers the route and their chargeable weight.
+
+The quote calculator uses the greater of actual and volumetric weight, applies the selected carrier's divisor (5,000 or 6,000), minimum billable weight and rounding increment, then prices the shipment using the matching weight bracket. The quote and pricing snapshot are saved with the request. No tariff values are seeded, so the system will not invent prices for routes that have not been configured.
+
+Customers must acknowledge the weight and dimension verification policy before requesting a quote. The acceptance timestamp and policy version are recorded with the RFQ. The current milestone implements estimated instant quotations and the tariff manager. Final physical-weight verification, balance collection and refund processing must be completed before this workflow is used for live shipments. Until that follow-on milestone is deployed and tested, the existing payment confirmation flow still books a shipment after payment verification.
 
 ## Customer request archiving
 
