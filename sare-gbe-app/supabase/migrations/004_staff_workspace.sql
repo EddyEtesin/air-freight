@@ -148,6 +148,7 @@ alter table public.shipments
   add column if not exists created_by uuid references auth.users(id),
   add column if not exists verified_by uuid references auth.users(id),
   add column if not exists verified_at timestamptz,
+  add column if not exists created_at timestamptz not null default now(),
   add column if not exists updated_at timestamptz not null default now();
 
 create table if not exists public.flight_manifests (
