@@ -348,7 +348,7 @@ begin
   delete from public.rate_card_surcharges where rate_card_id=p_rate_card_id;
   insert into public.rate_card_surcharges(rate_card_id,surcharge_id)
   select p_rate_card_id,s.id from public.surcharges s
-  where s.id=any(coalesce(p_surcharge_ids,'{}'::uuid[])) and s.is_active
+  where (s.id=any(coalesce(p_surcharge_ids,'{}'::uuid[])) or s.is_required) and s.is_active
   on conflict do nothing;
 end $$;
 revoke all on function public.update_rate_card(uuid,text,uuid,uuid,uuid,jsonb,uuid[]) from public,anon;
