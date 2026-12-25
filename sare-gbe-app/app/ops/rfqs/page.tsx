@@ -17,7 +17,7 @@ async function Queue({ searchParams }: { searchParams: Params }) {
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Customer requests</p>
         <h1 className="mt-1 text-2xl font-bold">Pricing desk</h1>
-        <p className="mt-1 text-sm text-slate-600">Review submitted cargo details and prepare a quotation for the customer.</p>
+        <p className="mt-1 text-sm text-slate-600">New customer requests are now quoted automatically from configured tariffs. This queue is retained for older requests that were submitted before instant quotations were enabled.</p>
       </div>
       {message && <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">{message}</p>}
       {!data?.length && <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No requests are waiting for pricing.</p>}
