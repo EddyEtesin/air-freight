@@ -6,12 +6,20 @@ export const dynamic="force-dynamic";
 
 export default async function TransfersPage(){
   const db=await supabaseServer();
-  const {data,error}=await db.from("bank_transfers")
-    .select("id,transfer_ref,waybill_id,amount_ngn,receipt_path,status,review_note,created_at,shipments(awb,origin_iata,destination_iata)")
-    .order("created_at",{ascending:false});
+  const [{data,error},{data:shipmentRows}] = await Promise.all([
+    db.from("bank_transfers")
+      .select("id,shipment_id,transfer_ref,waybill_id,amount_ngn,receipt_path,status,review_note,created_at,shipments(awb,origin_iata,destination_iata)")
+      .order("created_at",{ascending:false}),
+    db.from("shipments").select("id,awb,origin_iata,destination_iata,payment_status")
+      .neq("payment_status","paid").order("created_at",{ascending:false}),
+  ]);
+  const openShipmentIds=new Set((data??[]).filter(t=>t.status==="pending_review"||t.status==="flagged").map(t=>t.shipment_id).filter(Boolean));
+  const eligibleShipments=(shipmentRows??[]).filter(s=>!openShipmentIds.has(s.id));
+  const storage=supabaseAdmin().storage;
   const rows=await Promise.all((data??[]).map(async row=>{
-    const result=await supabaseAdmin().storage.from("payment-receipts").createSignedUrl(row.receipt_path,600);
-    return {...row,receipt_url:result.data?.signedUrl??null};
+    const primary=await storage.from("payment-receipts").createSignedUrl(row.receipt_path,600);
+    const legacy=primary.data?.signedUrl?null:await storage.from("receipts").createSignedUrl(row.receipt_path,600);
+    return {...row,receipt_url:primary.data?.signedUrl??legacy?.data?.signedUrl??null};
   }));
-  return <TransfersManager transfers={rows as never[]} loadError={error?.message}/>;
+  return <TransfersManager transfers={rows as never[]} eligibleShipments={eligibleShipments??[]} loadError={error?.message}/>;
 }
