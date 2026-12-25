@@ -39,8 +39,9 @@ export async function saveZone(form: FormData) {
     name: z.string().trim().min(2).max(80),
   }).safeParse({ code: form.get("code"), name: form.get("name") });
   if (!parsed.success) back("Enter a valid zone code and name.");
+  const { data: existingZone } = await db.from("air_freight_zones").select("active").eq("code", parsed.data.code).maybeSingle();
   const { error } = await db.from("air_freight_zones").upsert(
-    { ...parsed.data, active: true },
+    { ...parsed.data, active: existingZone?.active ?? true },
     { onConflict: "code" },
   );
   if (error) {
@@ -60,8 +61,9 @@ export async function saveCarrier(form: FormData) {
     rounding_increment_kg: z.coerce.number().positive().max(1000),
   }).safeParse(Object.fromEntries(form));
   if (!parsed.success) back("Check the carrier details and weight settings.");
+  const { data: existingCarrier } = await db.from("air_freight_carriers").select("active").eq("code", parsed.data.code).maybeSingle();
   const { error } = await db.from("air_freight_carriers").upsert(
-    { ...parsed.data, active: true },
+    { ...parsed.data, active: existingCarrier?.active ?? true },
     { onConflict: "code" },
   );
   if (error) {
@@ -110,6 +112,7 @@ export async function removeHubAssignment(form: FormData) {
 export async function saveRateCard(form: FormData) {
   const { db } = await authorisedTariffEditor();
   const parsed = z.object({
+    id: z.string().uuid().optional(),
     origin_zone_code: codeSchema,
     destination_zone_code: codeSchema,
     carrier_id: z.string().uuid(),
@@ -117,24 +120,37 @@ export async function saveRateCard(form: FormData) {
     quote_valid_hours: z.coerce.number().int().min(1).max(168),
     effective_from: z.string().date(),
     effective_to: z.union([z.string().date(), z.literal("")]).optional(),
-    is_default: z.enum(["on"]).optional(),
+    is_default: z.enum(["on","off"]).optional(),
   }).safeParse(Object.fromEntries(form));
   if (!parsed.success) back("Check the rate card details.");
-  const { effective_to, ...values } = parsed.data;
-  const { error } = await db.from("air_freight_rate_cards").upsert({
+
+  const { id, effective_to, is_default, ...values } = parsed.data;
+  const existing = id
+    ? await db.from("air_freight_rate_cards").select("id,active,is_default").eq("id",id).maybeSingle()
+    : { data: null, error: null };
+  if (existing.error || (id && !existing.data)) back("The rate card could not be found. Refresh and try again.");
+  if (existing.data?.active && (
+    existing.data.is_default !== (is_default === "on")
+  )) {
+    back("Deactivate this rate card before changing whether it is the default for its route.");
+  }
+
+  const payload = {
     ...values,
     effective_to: effective_to || null,
-    is_default: Boolean(values.is_default),
+    is_default: existing.data?.active ? existing.data.is_default : is_default === "on",
     currency: "NGN",
-    active: false,
-  }, {
-    onConflict: "origin_zone_code,destination_zone_code,carrier_id,effective_from",
-  });
-  if (error) {
-    console.error("Rate card save failed:", error.message);
-    back("Could not save the rate card. Check that the zone and carrier exist and that no duplicate default is configured.");
+    active: existing.data?.active ?? false,
+  };
+  const result = id
+    ? await db.from("air_freight_rate_cards").update(payload).eq("id",id)
+    : await db.from("air_freight_rate_cards").insert(payload);
+
+  if (result.error) {
+    console.error("Rate card save failed:", result.error.message);
+    back("Could not save the rate card. Check route dates and duplicate default settings.");
   }
-  back("Rate card saved as inactive. Add its weight brackets and surcharges, then activate it.");
+  back(id ? "Rate card changes saved." : "Rate card saved as inactive. Add its weight brackets and surcharges, then activate it.");
 }
 
 export async function saveWeightBracket(form: FormData) {
@@ -180,6 +196,10 @@ export async function saveWeightBracket(form: FormData) {
     .select("id, minimum_kg, maximum_kg")
     .eq("rate_card_id", parsed.data.rate_card_id)
     .eq("active", true);
+  const currentBracket = parsed.data.id
+    ? await db.from("air_freight_weight_brackets").select("active").eq("id",parsed.data.id).maybeSingle()
+    : { data: null, error: null };
+  if (currentBracket.error || (parsed.data.id && !currentBracket.data)) back("The weight bracket could not be found. Refresh and try again.");
   if (lookupError) back("Could not check existing weight brackets.");
 
   const overlaps = (existing ?? []).filter((row) => row.id !== parsed.data.id).some((row) => {
@@ -190,8 +210,9 @@ export async function saveWeightBracket(form: FormData) {
   if (overlaps) back("This weight bracket overlaps an existing active bracket. Adjust the weight limits first.");
 
   const { id: bracketId, ...values } = parsed.data;
+  const active = currentBracket.data?.active ?? true;
   const { error } = bracketId
-    ? await db.from("air_freight_weight_brackets").update({ ...values, active: true }).eq("id", bracketId)
+    ? await db.from("air_freight_weight_brackets").update({ ...values, active }).eq("id", bracketId)
     : await db.from("air_freight_weight_brackets").insert({ ...values, active: true });
   if (error) {
     console.error("Weight bracket save failed:", error.message);
@@ -212,11 +233,16 @@ export async function saveSurcharge(form: FormData) {
     vat_applicable: z.enum(["on"]).optional(),
   }).safeParse(Object.fromEntries(form));
   if (!parsed.success) back("Check the surcharge details.");
+  const { data: existingSurcharge } = await db.from("air_freight_surcharges")
+    .select("active")
+    .eq("rate_card_id", parsed.data.rate_card_id)
+    .eq("code", parsed.data.code)
+    .maybeSingle();
   const { error } = await db.from("air_freight_surcharges").upsert({
     ...parsed.data,
     optional: Boolean(parsed.data.optional),
     vat_applicable: Boolean(parsed.data.vat_applicable),
-    active: true,
+    active: existingSurcharge?.active ?? true,
   }, { onConflict: "rate_card_id,code" });
   if (error) {
     console.error("Surcharge save failed:", error.message);
