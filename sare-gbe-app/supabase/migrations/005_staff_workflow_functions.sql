@@ -87,7 +87,7 @@ begin
   ) returning id into v_transfer_id;
   update public.shipments set payment_status='pending',updated_at=now() where id=s.id;
   return v_transfer_id;
-end $;
+end $$;
 revoke all on function public.record_shipment_bank_transfer(uuid,text,numeric,text) from public,anon;
 grant execute on function public.record_shipment_bank_transfer(uuid,text,numeric,text) to authenticated,service_role;
 
@@ -368,7 +368,7 @@ begin
     update public.shipments set payment_status='unpaid',updated_at=now()
     where id=t.shipment_id and payment_status='pending';
   end if;
-end $;
+end $$;
 
 create or replace view public.dashboard_kpis_today with (security_invoker = true) as
 select
