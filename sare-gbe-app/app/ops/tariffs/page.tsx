@@ -97,7 +97,7 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
                     </form>
                     {inUse && (
                       <span className="max-w-56 text-right text-xs text-slate-500">
-                        Removal is allowed only after hubs are moved and no saved customer quote depends on the zone.
+                        Move assigned hubs first. Unused route cards are removed automatically. Zones used by saved customer quotes cannot be deleted.
                       </span>
                     )}
                   </div>
