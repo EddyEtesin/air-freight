@@ -192,17 +192,73 @@ set origin_iata=r.origin,
 from public.rfqs r
 where s.rfq_id=r.id and s.origin_iata is null;
 
-create or replace function public.update_rate_card(
-  p_rate_card_id uuid,p_name text,p_brackets jsonb,p_surcharge_ids uuid[] default '{}'::uuid[]
+create or replace function public.create_pricing_zone(p_code text,p_name text,p_description text default null)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if not public.has_role('pricing_desk','admin') then raise exception 'Not authorised'; end if;
+  if upper(trim(p_code)) !~ '^[A-Z0-9_]{2,24}$' or trim(p_name)='' then raise exception 'Invalid pricing zone code or name'; end if;
+  insert into public.pricing_zones(code,name,description)
+  values(upper(trim(p_code)),trim(p_name),p_description)
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.create_pricing_zone(text,text,text) from public,anon;
+grant execute on function public.create_pricing_zone(text,text,text) to authenticated,service_role;
+
+create or replace function public.create_airport_hub(
+  p_iata_code text,p_name text,p_city text,p_state text,p_zone_id uuid
 )
-returns void language plpgsql security definer set search_path = '' as $
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if not public.has_role('pricing_desk','admin') then raise exception 'Not authorised'; end if;
+  if upper(trim(p_iata_code)) !~ '^[A-Z]{3}$' or trim(p_name)='' or trim(p_city)='' then raise exception 'Invalid airport details'; end if;
+  if not exists(select 1 from public.pricing_zones where id=p_zone_id and is_active) then raise exception 'Select an active pricing zone'; end if;
+  insert into public.airport_hubs(iata_code,name,city,state,zone_id)
+  values(upper(trim(p_iata_code)),trim(p_name),trim(p_city),nullif(trim(p_state),''),p_zone_id)
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.create_airport_hub(text,text,text,text,uuid) from public,anon;
+grant execute on function public.create_airport_hub(text,text,text,text,uuid) to authenticated,service_role;
+
+-- Bring bank-transfer submissions made before this workspace upgrade into
+-- the unified finance queue. New submissions are written by submit_transfer below.
+insert into public.bank_transfers(
+  rfq_id,shipment_id,transfer_ref,waybill_id,amount_ngn,receipt_path,status,created_at,updated_at
+)
+select
+  p.rfq_id,
+  (select s.id from public.shipments s where s.rfq_id=p.rfq_id),
+  'BT-MIG-'||upper(substr(replace(p.id::text,'-',''),1,16)),
+  'SG-RFQ-'||upper(substr(replace(p.rfq_id::text,'-',''),1,8)),
+  p.amount_kobo/100.0,
+  p.receipt_path,
+  case p.status when 'pending' then 'pending_review'::public.transfer_status
+       when 'confirmed' then 'matched'::public.transfer_status
+       else 'rejected'::public.transfer_status end,
+  p.created_at,p.created_at
+from public.payments p
+where p.method='bank_transfer' and p.receipt_path is not null
+on conflict(transfer_ref) do nothing;
+
+create or replace function public.update_rate_card(
+  p_rate_card_id uuid,p_name text,p_origin_zone_id uuid,p_destination_zone_id uuid,
+  p_carrier_id uuid,p_brackets jsonb,p_surcharge_ids uuid[] default '{}'::uuid[]
+)
+returns void language plpgsql security definer set search_path = '' as $$
 declare v_bad boolean;
 begin
   if not public.has_role('pricing_desk','admin') then raise exception 'Not authorised'; end if;
   perform 1 from public.rate_cards where id=p_rate_card_id for update;
   if not found then raise exception 'Rate card not found'; end if;
-  if trim(p_name)='' or jsonb_typeof(p_brackets)<>'array' or jsonb_array_length(p_brackets)=0 then
-    raise exception 'Rate card name and at least one bracket are required';
+  if trim(p_name)='' or p_origin_zone_id=p_destination_zone_id
+     or not exists(select 1 from public.pricing_zones where id=p_origin_zone_id and is_active)
+     or not exists(select 1 from public.pricing_zones where id=p_destination_zone_id and is_active)
+     or not exists(select 1 from public.carriers where id=p_carrier_id and is_active)
+     or jsonb_typeof(p_brackets)<>'array' or jsonb_array_length(p_brackets)=0 then
+    raise exception 'Check the rate card name, route, carrier and weight brackets';
   end if;
 
   with parsed as (
@@ -226,7 +282,10 @@ begin
   ) into v_bad;
   if v_bad then raise exception 'Weight brackets must be contiguous from zero and finish with an open-ended final bracket'; end if;
 
-  update public.rate_cards set name=trim(p_name),updated_at=now() where id=p_rate_card_id;
+  update public.rate_cards set name=trim(p_name),origin_zone_id=p_origin_zone_id,
+    destination_zone_id=p_destination_zone_id,carrier_id=p_carrier_id,updated_at=now()
+  where id=p_rate_card_id;
+
   delete from public.weight_brackets where rate_card_id=p_rate_card_id;
   insert into public.weight_brackets(rate_card_id,min_weight_kg,max_weight_kg,pricing_method,flat_fee,base_fee,per_kg_fee)
   select p_rate_card_id,x.min_weight_kg,x.max_weight_kg,x.pricing_method::public.rate_method,
@@ -240,9 +299,9 @@ begin
   select p_rate_card_id,s.id from public.surcharges s
   where s.id=any(coalesce(p_surcharge_ids,'{}'::uuid[])) and s.is_active
   on conflict do nothing;
-end $;
-revoke all on function public.update_rate_card(uuid,text,jsonb,uuid[]) from public,anon;
-grant execute on function public.update_rate_card(uuid,text,jsonb,uuid[]) to authenticated,service_role;
+end $$;
+revoke all on function public.update_rate_card(uuid,text,uuid,uuid,uuid,jsonb,uuid[]) from public,anon;
+grant execute on function public.update_rate_card(uuid,text,uuid,uuid,uuid,jsonb,uuid[]) to authenticated,service_role;
 
 create or replace function public.approve_bank_transfer(p_transfer_id uuid)
 returns void language plpgsql security definer set search_path = '' as $$
