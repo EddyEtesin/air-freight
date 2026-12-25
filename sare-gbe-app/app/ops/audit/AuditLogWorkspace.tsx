@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Search, X, ShieldCheck, ArrowDownUp, FileJson, Clock3 } from "lucide-react";
+import { useState } from "react";
+import { Search, X, ShieldCheck, ArrowDownUp, FileJson } from "lucide-react";
 
 type AuditRow={
   id:number;actor_id:string|null;action:string;entity_id:string;metadata:Record<string,unknown>;
@@ -21,11 +21,11 @@ export default function AuditLogWorkspace({rows}:{rows:AuditRow[]}) {
   const [moduleFilter,setModuleFilter]=useState("all");
   const [selected,setSelected]=useState<AuditRow|null>(null);
   const modules=["all",...new Set(rows.map(moduleOf))];
-  const filtered=useMemo(()=>rows.filter(row=>{
+  const filtered=rows.filter(row=>{
     const moduleMatch=moduleFilter==="all"||moduleOf(row)===moduleFilter;
     const haystack=[row.action,row.entity_id,row.actor_id,row.entity_table,row.operation,row.terminal_ip,row.terminal_tag,JSON.stringify(row.metadata??{})].join(" ").toLowerCase();
     return moduleMatch&&haystack.includes(search.toLowerCase());
-  }),[rows,moduleFilter,search]);
+  });
 
   return (
     <div className="space-y-6">
