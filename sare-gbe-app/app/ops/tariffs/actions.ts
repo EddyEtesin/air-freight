@@ -141,6 +141,7 @@ export async function saveWeightBracket(form: FormData) {
   const { db } = await authorisedTariffEditor();
   const maximumRaw = String(form.get("maximum_kg") ?? "").trim();
   const parsed = z.object({
+    id: z.string().uuid().optional(),
     rate_card_id: z.string().uuid(),
     name: z.string().trim().min(2).max(80),
     minimum_kg: z.coerce.number().min(0).max(100000),
@@ -163,6 +164,7 @@ export async function saveWeightBracket(form: FormData) {
       ctx.addIssue({ code: "custom", path: ["rate_per_kg_ngn"], message: "Enter the per-kg rate." });
     }
   }).safeParse({
+    id: String(form.get("id") ?? "").trim() || undefined,
     rate_card_id: form.get("rate_card_id"),
     name: form.get("name"),
     minimum_kg: form.get("minimum_kg"),
@@ -180,22 +182,22 @@ export async function saveWeightBracket(form: FormData) {
     .eq("active", true);
   if (lookupError) back("Could not check existing weight brackets.");
 
-  const overlaps = (existing ?? []).some((row) => {
+  const overlaps = (existing ?? []).filter((row) => row.id !== parsed.data.id).some((row) => {
     const otherMax = row.maximum_kg == null ? Number.POSITIVE_INFINITY : Number(row.maximum_kg);
     const newMax = parsed.data.maximum_kg == null ? Number.POSITIVE_INFINITY : parsed.data.maximum_kg;
     return Number(row.minimum_kg) <= newMax && parsed.data.minimum_kg <= otherMax;
   });
   if (overlaps) back("This weight bracket overlaps an existing active bracket. Adjust the weight limits first.");
 
-  const { error } = await db.from("air_freight_weight_brackets").insert({
-    ...parsed.data,
-    active: true,
-  });
+  const { id: bracketId, ...values } = parsed.data;
+  const { error } = bracketId
+    ? await db.from("air_freight_weight_brackets").update({ ...values, active: true }).eq("id", bracketId)
+    : await db.from("air_freight_weight_brackets").insert({ ...values, active: true });
   if (error) {
     console.error("Weight bracket save failed:", error.message);
     back("Could not save the weight bracket.");
   }
-  back("Weight bracket saved.");
+  back(bracketId ? "Weight bracket updated." : "Weight bracket saved.");
 }
 
 export async function saveSurcharge(form: FormData) {
