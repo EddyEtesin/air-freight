@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
-import { review } from "./actions";
+import { completeManualRefund, review } from "./actions";
 
 type Params = Promise<{ message?: string }>;
 
@@ -11,12 +11,19 @@ async function Queue({ searchParams }: { searchParams: Params }) {
   const { message } = await searchParams;
   const supabase = await supabaseServer();
   const { data, error } = await supabase.from("payments")
-    .select("*")
+    .select("*, rfqs(origin,destination)")
     .eq("method", "bank_transfer")
     .eq("status", "pending")
     .order("created_at", { ascending: true });
 
   if (error) return <p role="alert">Could not load the bank transfer queue.</p>;
+
+  const { data: refunds, error: refundError } = await supabase.from("weight_adjustments")
+    .select("id, rfq_id, refund_amount_kobo, refund_status, status, paystack_refund_reference, paystack_transaction_reference, rfqs(origin,destination,contact_email)")
+    .in("status", ["refund_due", "refund_processing"])
+    .order("created_at", { ascending: true });
+
+  if (refundError) console.error("Weight adjustment refund queue failed:", refundError.message);
 
   const admin = supabaseAdmin();
   const rows = await Promise.all((data ?? []).map(async (payment) => {
@@ -37,7 +44,7 @@ async function Queue({ searchParams }: { searchParams: Params }) {
           <p className="text-xs text-slate-500">Submitted {new Date(payment.created_at).toLocaleString("en-NG")}</p>
           {payment.url ? <a href={payment.url} target="_blank" rel="noreferrer" className="underline">View receipt</a> : <p className="text-sm text-red-700">Receipt file is unavailable. Contact the customer before making a decision.</p>}
           <input type="hidden" name="id" value={payment.id} />
-          <button name="decision" value="confirm" disabled={!payment.receipt_path} className="w-full rounded-md bg-amber-500 p-3 font-semibold disabled:opacity-50">Confirm payment and issue AWB</button>
+          <button name="decision" value="confirm" disabled={!payment.receipt_path} className="w-full rounded-md bg-amber-500 p-3 font-semibold disabled:opacity-50">Confirm bank transfer</button>
           <button name="decision" value="reject" className="w-full rounded-md border p-3">Reject receipt</button>
         </form>
       ))}
