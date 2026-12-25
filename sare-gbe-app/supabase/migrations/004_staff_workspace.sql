@@ -551,7 +551,13 @@ begin
     v_invoice_number:='ADJ-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
     insert into public.shipment_adjustment_invoices(shipment_id,invoice_number,declared_quote_ngn,verified_quote_ngn,amount_ngn)
     values(s.id,v_invoice_number,v_declared_total,v_verified_total,v_adjustment)
-    returning id into v_invoice_id;
+    on conflict (shipment_id) where status='pending'
+    do update set declared_quote_ngn=excluded.declared_quote_ngn,
+      verified_quote_ngn=excluded.verified_quote_ngn,amount_ngn=excluded.amount_ngn
+    returning id,invoice_number into v_invoice_id,v_invoice_number;
+  else
+    update public.shipment_adjustment_invoices set status='void'
+    where shipment_id=s.id and status='pending';
   end if;
 
   return jsonb_build_object(
