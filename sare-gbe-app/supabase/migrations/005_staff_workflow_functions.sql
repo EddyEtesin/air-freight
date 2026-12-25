@@ -94,12 +94,12 @@ begin
   select * into r from public.rfqs where id=p.rfq_id and status in ('QUOTE_ACCEPTED','PAYMENT_VERIFYING') for update;
   if not found then raise exception 'not awaiting payment'; end if;
 
-  select coalesce(sum(coalesce((x->>'pcs')::numeric,1)*coalesce((x->>'kg')::numeric,0)),r.chargeable_kg),
-         coalesce(max((x->>'l')::numeric),0),
-         coalesce(max((x->>'w')::numeric),0),
-         coalesce(max((x->>'h')::numeric),0)
+  select coalesce(sum(coalesce((item->>'kg')::numeric,0)),r.chargeable_kg),
+         coalesce(max((item->>'l')::numeric),0),
+         coalesce(max((item->>'w')::numeric),0),
+         coalesce(max((item->>'h')::numeric),0)
     into v_gross,v_length,v_width,v_height
-  from jsonb_array_elements(coalesce(r.details->'items','[]'::jsonb)) x;
+  from jsonb_array_elements(coalesce(r.details->'items','[]'::jsonb)) as items(item);
 
   select zone_id into v_origin_zone from public.airport_hubs where iata_code=r.origin and is_active;
   select zone_id into v_destination_zone from public.airport_hubs where iata_code=r.destination and is_active;
