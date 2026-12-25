@@ -130,6 +130,7 @@ alter table public.shipments
   add column if not exists origin_iata text references public.airport_hubs(iata_code),
   add column if not exists destination_iata text references public.airport_hubs(iata_code),
   add column if not exists carrier_id uuid references public.carriers(id),
+  add column if not exists quoted_amount_ngn numeric(14,2) check (quoted_amount_ngn is null or quoted_amount_ngn >= 0),
   add column if not exists declared_weight_kg numeric(12,3),
   add column if not exists declared_length_cm numeric(12,2),
   add column if not exists declared_width_cm numeric(12,2),
