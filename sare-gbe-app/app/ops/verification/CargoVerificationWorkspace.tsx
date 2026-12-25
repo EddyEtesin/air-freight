@@ -25,7 +25,7 @@ export default function CargoVerificationWorkspace({ rows }: {rows:RFQ[]}) {
 
   return (
     <div className="space-y-6">
-      <header><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-700">Airport terminal intake</p><h1 className="mt-1 text-2xl font-bold text-[#0B132B] sm:text-3xl">Cargo verification</h1><p className="mt-2 max-w-3xl text-sm text-slate-500">Compare the customer's declaration with scale and dimensional measurements before cargo is released for dispatch.</p></header>
+      <header><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-700">Airport terminal intake</p><h1 className="mt-1 text-2xl font-bold text-[#0B132B] sm:text-3xl">Cargo verification</h1><p className="mt-2 max-w-3xl text-sm text-slate-500">Compare the customer&apos;s declaration with scale and dimensional measurements before cargo is released for dispatch.</p></header>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.6fr)]">
         <aside className="workspace-card overflow-hidden">
           <div className="border-b border-slate-200 p-4"><div className="flex items-center justify-between"><h2 className="text-sm font-semibold">Awaiting terminal check</h2><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800">{rows.length} pending</span></div><label className="relative mt-3 block"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search airport, reference or email" className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-xs outline-none focus:border-amber-500"/></label></div>
