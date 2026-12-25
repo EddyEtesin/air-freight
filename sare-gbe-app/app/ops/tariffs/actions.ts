@@ -25,13 +25,12 @@ function back(message: string): never {
 }
 
 export async function saveZone(form: FormData) {
-  await authorisedTariffEditor();
+  const { db } = await authorisedTariffEditor();
   const parsed = z.object({
     code: codeSchema,
     name: z.string().trim().min(2).max(80),
   }).safeParse({ code: form.get("code"), name: form.get("name") });
   if (!parsed.success) back("Enter a valid zone code and name.");
-  const { db } = await authorisedTariffEditor();
   const { error } = await db.from("air_freight_zones").upsert(
     { ...parsed.data, active: true },
     { onConflict: "code" },
@@ -208,15 +207,20 @@ export async function activateRateCard(form: FormData) {
     back("This rate card is outside its effective dates.");
   }
 
-  const [carrier, brackets, originHubs, destinationHubs] = await Promise.all([
+  const [carrier, brackets, surcharges, originHubs, destinationHubs] = await Promise.all([
     db.from("air_freight_carriers").select("id").eq("id", card.carrier_id).eq("active", true).single(),
     db.from("air_freight_weight_brackets").select("id").eq("rate_card_id", card.id).eq("active", true),
+    db.from("air_freight_surcharges").select("code, optional").eq("rate_card_id", card.id).eq("active", true),
     db.from("air_freight_hubs").select("hub_code").eq("zone_code", card.origin_zone_code),
     db.from("air_freight_hubs").select("hub_code").eq("zone_code", card.destination_zone_code),
   ]);
   if (!carrier.data) back("Activate the carrier before activating this rate card.");
   if (!brackets.data?.length) back("Add at least one active weight bracket before activating this rate card.");
   if (!originHubs.data?.length || !destinationHubs.data?.length) back("Assign at least one airport hub to both zones.");
+  if (!surcharges.data?.some((charge) => charge.code === "documentation" && !charge.optional)
+    || !surcharges.data?.some((charge) => charge.code === "handling" && !charge.optional)) {
+    back("Add required documentation and airport handling charges before activating this rate card.");
+  }
 
   const { error } = await db.from("air_freight_rate_cards").update({ active: true }).eq("id", card.id);
   if (error) {
