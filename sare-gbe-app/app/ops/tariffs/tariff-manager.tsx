@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { Activity, BadgeCheck, Calculator, CirclePlus, LoaderCircle, Search, Trash2, X } from "lucide-react";
 import { calculateQuote, createCarrier, createRateCard, createSurcharge, updateRateCard } from "./actions";
+import ZoneHubActions from "./zone-hub-actions";
 
 type Zone = { id: string; code: string; name: string; is_active: boolean };
 type Airport = { id: string; iata_code: string; name: string; city: string; zone_id: string };
@@ -59,14 +60,6 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
       const nextMin = Math.max(last.min_weight_kg+1, last.min_weight_kg+25);
       const prior = { ...last, max_weight_kg: nextMin };
       return { ...current, brackets: [...current.brackets.slice(0,-1),prior,{...initialBracket,min_weight_kg:nextMin}] };
-    });
-  }
-
-  function removeBracket(index:number) {
-    setForm(current => {
-      const next = current.brackets.filter((_,i)=>i!==index);
-      if (next.length) next[next.length-1] = { ...next[next.length-1], max_weight_kg: null };
-      return { ...current, brackets: next.length ? next : [{...initialBracket}] };
     });
   }
 
@@ -202,10 +195,10 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
           </tr>)}{!filteredRates.length&&<tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400">No rate cards found. Create your first rate card.</td></tr>}</tbody>
         </table></div>}
 
-        {tab==="Zones & Hubs"&&<div className="grid gap-5 p-5 lg:grid-cols-2">
+        {tab==="Zones & Hubs"&&<div className="p-5"><ZoneHubActions zones={zones}/><div className="grid gap-5 lg:grid-cols-2">
           <div><h3 className="mb-3 text-sm font-semibold">Pricing zones</h3>{zones.map(z=><div key={z.id} className="flex items-center justify-between border-b border-slate-100 py-3"><div><p className="text-sm font-medium">{z.name}</p><p className="font-mono text-[10px] text-slate-400">{z.code}</p></div><span className="text-xs text-emerald-700">Active</span></div>)}</div>
           <div><h3 className="mb-3 text-sm font-semibold">Airport hubs</h3>{airports.map(a=><div key={a.id} className="flex items-center justify-between border-b border-slate-100 py-3"><div><p className="text-sm font-medium">{a.city} <span className="font-mono text-xs text-slate-400">{a.iata_code}</span></p><p className="text-xs text-slate-500">{a.name}</p></div><span className="text-[10px] text-slate-400">{zones.find(z=>z.id===a.zone_id)?.code}</span></div>)}</div>
-        </div>}
+        </div></div>}
 
         {tab==="Carriers"&&<div className="divide-y divide-slate-100 px-5">{carriers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="text-sm font-semibold">{c.name} <span className="ml-1 font-mono text-xs text-slate-400">{c.code}</span></p><p className="mt-1 text-xs capitalize text-slate-500">{c.carrier_type} · divisor {c.volumetric_divisor} · rounding {c.rounding_increment_kg} kg</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Active</span></div>)}</div>}
 
