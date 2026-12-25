@@ -21,9 +21,14 @@ export default function OperationsToast() {
   useEffect(() => {
     if (!message) return;
 
-    const timer = window.setTimeout(dismiss, 4800);
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(queryString);
+      params.delete("message");
+      const query = params.toString();
+      router.replace(query ? pathname + "?" + query : pathname, { scroll: false });
+    }, 4800);
     return () => window.clearTimeout(timer);
-  }, [message, pathname, queryString]);
+  }, [message, pathname, queryString, router]);
 
   if (!message) return null;
 
