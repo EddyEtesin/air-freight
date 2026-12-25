@@ -2,34 +2,77 @@
 
 :root {
   color-scheme: light;
-  background: #f8fafc;
+  background: #F8FAFC;
+  --workspace-navy: #0B132B;
+  --workspace-amber: #F59E0B;
+  --workspace-amber-hover: #D97706;
+  --workspace-border: #E2E8F0;
+  --workspace-canvas: #F8FAFC;
+  --workspace-surface: #FFFFFF;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), Arial, Helvetica, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   * { box-sizing: border-box; }
+
+  html { background: var(--workspace-canvas); }
+
   body {
     min-height: 100vh;
-    background: #f8fafc;
-    color: #0f172a;
-    font-family: var(--font-space), sans-serif;
+    background: var(--workspace-canvas);
+    color: #0F172A;
+    font-family: var(--font-inter), Arial, Helvetica, sans-serif;
   }
-  h1, h2, h3 { letter-spacing: -0.02em; }
+
+  h1, h2, h3, h4 {
+    letter-spacing: -0.025em;
+  }
+
   input, select, textarea {
-    background: white;
-    border-color: #cbd5e1;
-    color: #0f172a;
+    border-color: #CBD5E1;
+    color: #0F172A;
   }
+
   input:focus, select:focus, textarea:focus {
-    outline: 2px solid #d97706;
+    outline: 2px solid #F59E0B;
     outline-offset: 1px;
   }
-  button:disabled { cursor: not-allowed; }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  }
 }
 
 @layer components {
-  main form {
-    background: white;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.75rem;
+  .workspace-card {
+    border: 1px solid var(--workspace-border);
+    border-radius: 0.875rem;
+    background: var(--workspace-surface);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px rgb(15 23 42 / 0.035);
+  }
+
+  .workspace-table th {
+    background: #F8FAFC;
+    color: #64748B;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .workspace-table th,
+  .workspace-table td {
+    border-bottom: 1px solid #F1F5F9;
+    padding: 0.85rem 1rem;
+    text-align: left;
+    vertical-align: middle;
   }
 }
