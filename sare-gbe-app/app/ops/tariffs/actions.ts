@@ -76,3 +76,48 @@ export async function calculateQuote(input: unknown) {
   if (error) return { error: error.message };
   return { quote: data as Record<string, unknown> };
 }
+
+
+export async function createCarrier(input: unknown) {
+  const parsed = z.object({
+    code:z.string().trim().min(2).max(12),name:z.string().trim().min(2),
+    carrier_type:z.enum(["airline","courier"]),volumetric_divisor:z.number().positive().nullable(),
+    rounding_increment_kg:z.number().positive(),
+  }).safeParse(input);
+  if(!parsed.success)return {error:"Enter valid carrier details."};
+  const db=await supabaseServer();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)return {error:"Your session has expired."};
+  const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).single();
+  if(!profile||!["pricing_desk","admin"].includes(profile.role))return {error:"You do not have permission to manage carriers."};
+  const {error}=await db.rpc("create_carrier",{
+    p_code:parsed.data.code,p_name:parsed.data.name,p_carrier_type:parsed.data.carrier_type,
+    p_volumetric_divisor:parsed.data.volumetric_divisor,p_rounding_increment_kg:parsed.data.rounding_increment_kg,
+  });
+  if(error)return {error:error.message};
+  revalidatePath("/ops/tariffs");revalidatePath("/ops/dispatch");
+  return {success:true};
+}
+
+export async function createSurcharge(input: unknown) {
+  const parsed=z.object({
+    code:z.string().trim().min(2).max(24),name:z.string().trim().min(2),
+    description:z.string().optional(),amount_ngn:z.number().min(0),
+    is_percentage:z.boolean(),percentage:z.number().min(0).max(100),
+    is_required:z.boolean(),
+  }).safeParse(input);
+  if(!parsed.success)return {error:"Enter valid surcharge details."};
+  const db=await supabaseServer();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)return {error:"Your session has expired."};
+  const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).single();
+  if(!profile||!["pricing_desk","admin"].includes(profile.role))return {error:"You do not have permission to manage surcharges."};
+  const {error}=await db.rpc("create_surcharge",{
+    p_code:parsed.data.code,p_name:parsed.data.name,p_amount_ngn:parsed.data.amount_ngn,
+    p_is_percentage:parsed.data.is_percentage,p_percentage:parsed.data.percentage,
+    p_is_required:parsed.data.is_required,p_description:parsed.data.description??null,
+  });
+  if(error)return {error:error.message};
+  revalidatePath("/ops/tariffs");
+  return {success:true};
+}
