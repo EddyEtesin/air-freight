@@ -10,6 +10,7 @@ const sections = [
   { href: "/ops/rfqs", label: "Legacy requests", roles: ["pricing_desk", "admin"] },
   { href: "/ops/tariffs", label: "Tariff manager", roles: ["pricing_desk", "admin"] },
   { href: "/ops/payments", label: "Bank transfers", roles: ["finance", "admin"] },
+  { href: "/ops/verification", label: "Cargo verification", roles: ["ops_agent", "admin"] },
   { href: "/ops/dispatch", label: "Dispatch", roles: ["ops_agent", "admin"] },
   { href: "/ops/audit", label: "Audit logs", roles: ["admin"] },
 ] satisfies { href: string; label: string; roles: StaffRole[] }[];
