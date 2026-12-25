@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sáré-gbé
 
-## Getting Started
+Sáré-gbé is a Nigerian air-freight booking and internal operations workspace built with Next.js, TypeScript, Tailwind CSS and Supabase.
 
-First, run the development server:
+## Local development
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Enter the application directory:
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+   `cd sare-gbe-app`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+2. Install dependencies:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   `npm ci`
 
-## Learn More
+3. Copy the environment template:
 
-To learn more about Next.js, take a look at the following resources:
+   `cp .env.example .env.local`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+4. Add your Supabase and Paystack project credentials to `.env.local`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+5. Start the development server:
 
-## Deploy on Vercel
+   `npm run dev`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Open [http://localhost:3000](http://localhost:3000).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key |
+| `SUPABASE_SECRET_KEY` | Server-only Supabase secret key. Never expose this to the browser. |
+| `PAYSTACK_PUBLIC_KEY` | Paystack public key |
+| `PAYSTACK_SECRET_KEY` | Server-only Paystack secret key |
+| `APP_URL` | Public application origin used by payment and email callbacks |
+| `NEXT_PUBLIC_APP_URL` | Public application origin for client-side integrations |
+
+## Supabase migrations
+
+Apply the migrations in order from the Supabase SQL editor or the Supabase CLI:
+
+1. `001_initial_schema.sql`
+2. `002_send_quote.sql`
+3. `003_bank_transfer.sql`
+4. `004_staff_workspace.sql`
+5. `005_staff_workflow_functions.sql`
+
+**Important database change:** migration 004 upgrades the existing `public.shipments` table from an RFQ-keyed row to a shipment record with its own UUID primary key. The original `rfq_id` remains nullable and unique so existing customer RFQs continue to resolve to one AWB. Back up any live database before applying this migration to an existing production project.
+
+Migration 005 seeds the initial Nigerian pricing zones and airport hubs for LOS, ABV, PHC, KAN, ENU, QUO, QOW and KAD. It does not seed carrier rates or commercial prices. Add your approved carriers, rate cards, weight brackets and surcharges in the staff Tariff Manager before calculating production quotes.
+
+The migrations create the private `payment-receipts` Storage bucket, enable shipment and bank-transfer Realtime publication, install database audit triggers and add the staff RPC workflows.
+
+## Staff roles
+
+The existing `profiles.role` values remain the source of staff authorization:
+
+- `pricing_desk`: overview, legacy requests and tariff management
+- `ops_agent`: overview, cargo verification and dispatch
+- `finance`: overview, transfer reconciliation and adjustment settlement
+- `admin`: all staff modules and audit logs
+
+The `shipper` role remains for customer accounts. Assign staff roles to profiles through a trusted administrative process. Do not expose service-role credentials in client code.
+
+## Validation
+
+`npm run lint`
+
+`npm run typecheck`
+
+`npm run build`
+
+A GitHub Actions workflow runs all three checks on pushes to `main` and the staff workspace branch, and on pull requests targeting `main`.
