@@ -11,7 +11,7 @@ async function VerificationContent(){
     db.from("carriers").select("id,name,code").eq("is_active",true).order("name"),
   ]);
   const {data:profile}=user?await db.from("profiles").select("role").eq("id",user.id).single():{data:null};
-  return <CargoVerificationManager shipments={(shipments??[]) as never[]} carriers={carriers??[]} canSettle={profile?.role==="finance"||profile?.role==="admin"} loadError={error?.message}/>;
+  return <CargoVerificationManager shipments={(shipments??[]) as never[]} carriers={carriers??[]} canSettle={profile?.role==="finance"||profile?.role==="admin"} canVerify={profile?.role==="ops_agent"||profile?.role==="admin"} loadError={error?.message}/>;
 }
 
 export default function VerificationPage(){
