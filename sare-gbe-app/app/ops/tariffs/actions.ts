@@ -78,12 +78,31 @@ export async function mapHubToZone(form: FormData) {
     zone_code: codeSchema,
   }).safeParse(Object.fromEntries(form));
   if (!parsed.success) back("Choose a valid hub and zone.");
-  const { error } = await db.from("air_freight_hubs").upsert(parsed.data, { onConflict: "hub_code" });
+
+  const { error } = await db.rpc("assign_air_freight_hub_to_zone", {
+    p_hub_code: parsed.data.hub_code,
+    p_zone_code: parsed.data.zone_code,
+  });
   if (error) {
     console.error("Hub zone mapping failed:", error.message);
-    back("Could not assign the hub to that zone. Make sure the zone exists.");
+    back(error.message || "Could not assign the hub to that zone.");
   }
-  back("Hub zone mapping saved.");
+  back("Airport hub assignment saved. Any zone that lost its last hub has had its route cards deactivated.");
+}
+
+export async function removeHubAssignment(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const hubCode = z.enum(HUBS).safeParse(form.get("hub_code"));
+  if (!hubCode.success) back("Choose a valid airport hub.");
+
+  const { error } = await db.rpc("unassign_air_freight_hub", {
+    p_hub_code: hubCode.data,
+  });
+  if (error) {
+    console.error("Airport hub unassignment failed:", error.message);
+    back(error.message || "Could not remove this airport hub assignment.");
+  }
+  back("Airport hub unassigned. The airport remains available and can be assigned to another zone later.");
 }
 
 export async function saveRateCard(form: FormData) {
