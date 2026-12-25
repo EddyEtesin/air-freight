@@ -32,7 +32,7 @@ export async function proxy(request: NextRequest) {
 
   const rule = RULES.find(([path]) => request.nextUrl.pathname.startsWith(path));
   if (rule) {
-    const { data, error } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+    const { data } = await supabase.from("profiles").select("role").eq("id", user.id).single();
     if (!data || !rule[1].includes(data.role)) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }
