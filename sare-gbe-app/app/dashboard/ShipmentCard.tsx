@@ -151,6 +151,9 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
 
               {request.status === "QUOTED" && (
                 <div className="space-y-3 pt-1">
+                  <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
+                    This is an estimate based on the cargo details entered. The final charge will be checked against the physical weight and dimensions at the airport. Any balance will be collected, and any overpayment will be refunded.
+                  </p>
                   <Countdown until={quote.valid_until} />
                   <form action={acceptQuote}>
                     <input type="hidden" name="id" value={request.id} />
