@@ -159,6 +159,7 @@ export async function createInstantQuote(input: unknown): Promise<InstantQuoteRe
     weight: weights,
     weightBrackets: brackets.map((bracket) => ({
       id: bracket.id,
+      name: bracket.name,
       active: Boolean(bracket.active),
       minimum_kg: Number(bracket.minimum_kg),
       maximum_kg: bracket.maximum_kg == null ? null : Number(bracket.maximum_kg),
@@ -169,6 +170,7 @@ export async function createInstantQuote(input: unknown): Promise<InstantQuoteRe
     })),
     weightBracket: {
       id: selectedBracket.id,
+      name: selectedBracket.name,
       minimumKg: Number(selectedBracket.minimum_kg),
       maximumKg: selectedBracket.maximum_kg == null ? null : Number(selectedBracket.maximum_kg),
       pricingModel: selectedBracket.pricing_model,
