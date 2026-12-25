@@ -7,6 +7,7 @@ import {
   deactivateTariffItem,
   deleteZone,
   mapHubToZone,
+  removeHubAssignment,
   renameWeightBracket,
   saveCarrier,
   saveRateCard,
@@ -37,6 +38,8 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
 
   const zoneRows = zones.data ?? [];
   const hubRows = hubs.data ?? [];
+  const assignedHubCodes = new Set(hubRows.map((hub) => hub.hub_code));
+  const unassignedHubs = HUBS.filter((hub) => !assignedHubCodes.has(hub));
   const carrierRows = carriers.data ?? [];
   const cardRows = cards.data ?? [];
   const bracketRows = brackets.data ?? [];
@@ -97,7 +100,7 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
                     </form>
                     {inUse && (
                       <span className="max-w-56 text-right text-xs text-slate-500">
-                        Move assigned hubs first. Unused route cards are removed automatically. Zones used by saved customer quotes cannot be deleted.
+                        Use the airport hub assignments below to move or unassign hubs. Unused route cards are removed automatically. Zones used by saved customer quotes cannot be deleted.
                       </span>
                     )}
                   </div>
@@ -131,14 +134,52 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
       </section>
 
       <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-        <div><h2 className="font-semibold">3. Assign airport hubs to zones</h2><p className="mt-1 text-xs text-slate-500">Each airport must belong to a zone before a route can be priced.</p></div>
-        <form action={mapHubToZone} className="grid gap-3 sm:grid-cols-3">
-          <label className="text-sm">Airport hub<select name="hub_code" className={input}>{HUBS.map((hub) => <option key={hub} value={hub}>{hub}</option>)}</select></label>
-          <label className="text-sm">Zone<select name="zone_code" required className={input}><option value="">Choose a zone</option>{zoneRows.filter((zone) => zone.active).map((zone) => <option key={zone.code} value={zone.code}>{zone.code} · {zone.name}</option>)}</select></label>
-          <button className={button + " self-end"} disabled={!zoneRows.length}>Save hub assignment</button>
-        </form>
-        <div className="flex flex-wrap gap-2">
-          {hubRows.map((hub) => <span key={hub.hub_code} className="rounded-full bg-slate-100 px-3 py-1 text-xs">{hub.hub_code} → {hub.zone_code}</span>)}
+        <div>
+          <h2 className="font-semibold">3. Manage airport hub assignments</h2>
+          <p className="mt-1 text-xs text-slate-500">Move an airport to another zone or remove its assignment. Removing an assignment does not delete the airport.</p>
+        </div>
+        {unassignedHubs.length > 0 ? (
+          <form action={mapHubToZone} className="grid gap-3 sm:grid-cols-3">
+            <label className="text-sm">Unassigned airport hub
+              <select name="hub_code" required className={input}>
+                {unassignedHubs.map((hub) => <option key={hub} value={hub}>{hub}</option>)}
+              </select>
+            </label>
+            <label className="text-sm">Assign to zone
+              <select name="zone_code" required className={input}>
+                <option value="">Choose an active zone</option>
+                {zoneRows.filter((zone) => zone.active).map((zone) => <option key={zone.code} value={zone.code}>{zone.code} · {zone.name}</option>)}
+              </select>
+            </label>
+            <button className={button + " self-end"} disabled={!zoneRows.some((zone) => zone.active)}>Assign airport</button>
+          </form>
+        ) : (
+          <p className="rounded-md bg-slate-50 p-3 text-xs text-slate-500">All available airport hubs are currently assigned.</p>
+        )}
+        <div className="space-y-2">
+          {hubRows.map((hub) => (
+            <div key={hub.hub_code} className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-20">
+                <p className="text-sm font-semibold">{hub.hub_code}</p>
+                <p className="text-xs text-slate-500">Currently assigned to {hub.zone_code}</p>
+              </div>
+              <form action={mapHubToZone} className="flex flex-1 flex-wrap items-end gap-2">
+                <input type="hidden" name="hub_code" value={hub.hub_code}/>
+                <label className="min-w-48 flex-1 text-xs">Move to another zone
+                  <select name="zone_code" defaultValue={hub.zone_code} required className={input}>
+                    {zoneRows.filter((zone) => zone.code === hub.zone_code || zone.active).map((zone) => (
+                      <option key={zone.code} value={zone.code}>{zone.code} · {zone.name}{zone.active ? "" : " (inactive)"}</option>
+                    ))}
+                  </select>
+                </label>
+                <button className={secondaryButton}>Save change</button>
+              </form>
+              <form action={removeHubAssignment}>
+                <input type="hidden" name="hub_code" value={hub.hub_code}/>
+                <button className="rounded-md border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Remove assignment</button>
+              </form>
+            </div>
+          ))}
           {!hubRows.length && <p className="text-xs text-slate-500">No airport hubs have been assigned to zones.</p>}
         </div>
       </section>
