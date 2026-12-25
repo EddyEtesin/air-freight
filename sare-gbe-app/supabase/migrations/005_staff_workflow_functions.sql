@@ -69,7 +69,7 @@ grant execute on function public.create_surcharge(text,text,numeric,boolean,nume
 create or replace function public.record_shipment_bank_transfer(
   p_shipment_id uuid,p_transfer_ref text,p_amount_ngn numeric,p_receipt_path text
 )
-returns uuid language plpgsql security definer set search_path = '' as $
+returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_transfer_id uuid; s public.shipments;
 begin
   if not public.has_role('finance','admin') then raise exception 'Not authorised'; end if;
