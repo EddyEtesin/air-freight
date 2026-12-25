@@ -27,6 +27,29 @@ from (values
 join public.pricing_zones z on z.code=v.zone_code
 on conflict(iata_code) do update set name=excluded.name,city=excluded.city,state=excluded.state,zone_id=excluded.zone_id;
 
+create or replace function public.assign_shipment_carrier(p_shipment_id uuid,p_carrier_id uuid)
+returns void language plpgsql security definer set search_path = '' as $
+declare s public.shipments; v_origin_zone uuid; v_destination_zone uuid;
+begin
+  if not public.has_role('ops_agent','admin') then raise exception 'Not authorised'; end if;
+  select * into s from public.shipments where id=p_shipment_id for update;
+  if not found then raise exception 'Shipment not found'; end if;
+  if s.cargo_status not in ('awaiting_verification','held') then raise exception 'Carrier can only be changed before cargo is verified'; end if;
+  select zone_id into v_origin_zone from public.airport_hubs where iata_code=s.origin_iata and is_active;
+  select zone_id into v_destination_zone from public.airport_hubs where iata_code=s.destination_iata and is_active;
+  if v_origin_zone is null or v_destination_zone is null then raise exception 'Shipment route does not resolve to active airport hubs'; end if;
+  if not exists(
+    select 1 from public.carriers c
+    join public.rate_cards rc on rc.carrier_id=c.id
+    where c.id=p_carrier_id and c.is_active and rc.is_active
+      and rc.origin_zone_id=v_origin_zone and rc.destination_zone_id=v_destination_zone
+      and rc.effective_from<=now() and (rc.effective_to is null or rc.effective_to>now())
+  ) then raise exception 'Selected carrier has no active rate card for this route'; end if;
+  update public.shipments set carrier_id=p_carrier_id,updated_at=now() where id=s.id;
+end $;
+revoke all on function public.assign_shipment_carrier(uuid,uuid) from public,anon;
+grant execute on function public.assign_shipment_carrier(uuid,uuid) to authenticated,service_role;
+
 create or replace function public.create_carrier(
   p_code text,p_name text,p_carrier_type text default 'airline',
   p_volumetric_divisor numeric default null,p_rounding_increment_kg numeric default 1
@@ -77,6 +100,9 @@ begin
   if not found then raise exception 'Shipment not found'; end if;
   if s.payment_status='paid' then raise exception 'Shipment is already paid'; end if;
   if p_amount_ngn<=0 or trim(p_transfer_ref)='' or trim(p_receipt_path)='' then raise exception 'Enter a valid transfer reference, amount and receipt'; end if;
+  if s.quoted_amount_ngn is not null and round(p_amount_ngn,2)<>round(s.quoted_amount_ngn,2) then
+    raise exception 'Transfer amount does not match the shipment quote of NGN %',s.quoted_amount_ngn;
+  end if;
   if exists(select 1 from public.bank_transfers where shipment_id=s.id and status in ('pending_review','flagged')) then
     raise exception 'A transfer is already awaiting review for this shipment';
   end if;
@@ -144,11 +170,11 @@ begin
   insert into public.shipments(
     rfq_id,awb,origin_iata,destination_iata,carrier_id,
     declared_weight_kg,declared_length_cm,declared_width_cm,declared_height_cm,
-    declared_chargeable_weight_kg,cargo_status,payment_status,created_by
+    declared_chargeable_weight_kg,quoted_amount_ngn,cargo_status,payment_status,created_by
   ) values(
     p.rfq_id,code,r.origin,r.destination,v_carrier,
     coalesce(v_gross,r.chargeable_kg),v_length,v_width,v_height,
-    r.chargeable_kg,'awaiting_verification','paid',coalesce(p_actor,auth.uid())
+    r.chargeable_kg,q.total_kobo/100.0,'awaiting_verification','paid',coalesce(p_actor,auth.uid())
   );
   insert into public.shipment_milestones(rfq_id,status) values(p.rfq_id,'PAID_AND_BOOKED');
   insert into public.audit_logs(actor_id,action,entity_id,metadata)
