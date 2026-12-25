@@ -341,7 +341,7 @@ begin
   end if;
 end $$;
 
-create or replace view public.dashboard_kpis_today as
+create or replace view public.dashboard_kpis_today with (security_invoker = true) as
 select
   (select count(*) from public.shipments s where s.cargo_status not in ('delivered')) as active_shipments,
   (select count(*) from public.shipments s where s.cargo_status in ('awaiting_verification','held')) as pending_cargo_verification,
@@ -353,7 +353,7 @@ select
   ) as todays_air_freight_revenue_ngn;
 grant select on public.dashboard_kpis_today to authenticated;
 
-create or replace view public.dashboard_route_activity_7d as
+create or replace view public.dashboard_route_activity_7d with (security_invoker = true) as
 select s.origin_iata,s.destination_iata,count(*)::integer as shipment_count,
        coalesce(sum(case when s.rfq_id is not null then coalesce(p.revenue_ngn,0) else coalesce(t.revenue_ngn,0) end),0) as revenue_ngn
 from public.shipments s
