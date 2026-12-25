@@ -728,7 +728,7 @@ end $$;
 revoke all on function public.reject_bank_transfer(uuid,text) from public,anon;
 grant execute on function public.reject_bank_transfer(uuid,text) to authenticated,service_role;
 
-create or replace view public.dashboard_kpis_today with (security_invoker = true) as
+create or replace view public.dashboard_kpis_today as
 select
   (select count(*) from public.shipments s where s.cargo_status not in ('delivered')) as active_shipments,
   (select count(*) from public.shipments s where s.cargo_status in ('awaiting_verification','held')) as pending_cargo_verification,
