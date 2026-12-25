@@ -1,8 +1,10 @@
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { supabaseServer } from "@/lib/supabase";
 import DispatchManager from "./dispatch-manager";
 
 async function DispatchContent(){
+  await io();
   const db=await supabaseServer();
   const [{data:flights,error},{data:cargo},{data:carriers},{data:airports}]=await Promise.all([
     db.from("flight_manifests").select("id,manifest_number,carrier_id,flight_number,origin_iata,destination_iata,departure_at,ground_handler,payload_capacity_kg,status,carriers(name,code),manifest_items(id,shipment_id,shipments(id,awb,verified_chargeable_weight_kg,declared_chargeable_weight_kg,cargo_status,payment_status))").order("departure_at",{ascending:true}),
