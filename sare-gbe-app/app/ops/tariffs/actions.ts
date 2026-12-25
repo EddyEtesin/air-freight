@@ -25,7 +25,7 @@ async function authorisedTariffEditor() {
   if (!profile || !["pricing_desk", "admin"].includes(profile.role)) redirect("/ops");
   const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (assurance?.currentLevel !== "aal2") redirect("/staff/mfa");
-  return { user, db: supabaseAdmin() };
+  return { user, db: supabase, admin: supabaseAdmin() };
 }
 
 function back(message: string): never {
@@ -72,16 +72,17 @@ export async function saveCarrier(form: FormData) {
 }
 
 export async function mapHubToZone(form: FormData) {
-  const { db } = await authorisedTariffEditor();
+  const { user, admin } = await authorisedTariffEditor();
   const parsed = z.object({
     hub_code: z.enum(HUBS),
     zone_code: codeSchema,
   }).safeParse(Object.fromEntries(form));
   if (!parsed.success) back("Choose a valid hub and zone.");
 
-  const { error } = await db.rpc("assign_air_freight_hub_to_zone", {
+  const { error } = await admin.rpc("assign_air_freight_hub_to_zone", {
     p_hub_code: parsed.data.hub_code,
     p_zone_code: parsed.data.zone_code,
+    p_actor: user.id,
   });
   if (error) {
     console.error("Hub zone mapping failed:", error.message);
@@ -91,12 +92,13 @@ export async function mapHubToZone(form: FormData) {
 }
 
 export async function removeHubAssignment(form: FormData) {
-  const { db } = await authorisedTariffEditor();
+  const { user, admin } = await authorisedTariffEditor();
   const hubCode = z.enum(HUBS).safeParse(form.get("hub_code"));
   if (!hubCode.success) back("Choose a valid airport hub.");
 
-  const { error } = await db.rpc("unassign_air_freight_hub", {
+  const { error } = await admin.rpc("unassign_air_freight_hub", {
     p_hub_code: hubCode.data,
+    p_actor: user.id,
   });
   if (error) {
     console.error("Airport hub unassignment failed:", error.message);
@@ -222,12 +224,13 @@ export async function saveSurcharge(form: FormData) {
 }
 
 export async function activateRateCard(form: FormData) {
-  const { db } = await authorisedTariffEditor();
+  const { user, admin } = await authorisedTariffEditor();
   const id = z.string().uuid().safeParse(form.get("id"));
   if (!id.success) back("Invalid rate card.");
 
-  const { error } = await db.rpc("activate_air_freight_rate_card", {
+  const { error } = await admin.rpc("activate_air_freight_rate_card", {
     p_rate_card: id.data,
+    p_actor: user.id,
   });
   if (error) {
     console.error("Rate card activation failed:", error.message);
@@ -261,16 +264,17 @@ export async function deactivateTariffItem(form: FormData) {
 
 
 export async function setZoneActive(form: FormData) {
-  const { db } = await authorisedTariffEditor();
+  const { user, admin } = await authorisedTariffEditor();
   const parsed = z.object({
     code: codeSchema,
     active: z.enum(["true", "false"]),
   }).safeParse({ code: form.get("code"), active: form.get("active") });
   if (!parsed.success) back("Choose a valid pricing zone.");
 
-  const { error } = await db.rpc("set_air_freight_zone_active", {
+  const { error } = await admin.rpc("set_air_freight_zone_active", {
     p_zone_code: parsed.data.code,
     p_active: parsed.data.active === "true",
+    p_actor: user.id,
   });
   if (error) {
     console.error("Pricing zone status change failed:", error.message);
@@ -282,12 +286,13 @@ export async function setZoneActive(form: FormData) {
 }
 
 export async function deleteZone(form: FormData) {
-  const { db } = await authorisedTariffEditor();
+  const { user, admin } = await authorisedTariffEditor();
   const code = codeSchema.safeParse(form.get("code"));
   if (!code.success) back("Choose a valid pricing zone.");
 
-  const { error } = await db.rpc("delete_air_freight_zone", {
+  const { error } = await admin.rpc("delete_air_freight_zone", {
     p_zone_code: code.data,
+    p_actor: user.id,
   });
   if (error) {
     console.error("Pricing zone deletion failed:", error.message);
@@ -313,4 +318,62 @@ export async function renameWeightBracket(form: FormData) {
     back("Could not rename this weight bracket.");
   }
   back("Weight bracket name updated. Existing quotations keep the name saved at the time they were issued.");
+}
+
+export type QuoteSimulatorInput = {
+  origin_iata: string;
+  destination_iata: string;
+  actual_weight_kg: number;
+  length_cm: number;
+  width_cm: number;
+  height_cm: number;
+  carrier_id: string;
+  selected_surcharges: string[];
+  declared_value_ngn?: number;
+  pieces?: number;
+};
+
+export type QuoteSimulatorResult =
+  | { success: true; quote: Record<string, unknown> }
+  | { success: false; message: string };
+
+export async function simulateAirQuote(input: QuoteSimulatorInput): Promise<QuoteSimulatorResult> {
+  const { admin } = await authorisedTariffEditor();
+  const parsed = z.object({
+    origin_iata: z.enum(HUBS),
+    destination_iata: z.enum(HUBS),
+    actual_weight_kg: z.number().positive().max(100000),
+    length_cm: z.number().positive().max(10000),
+    width_cm: z.number().positive().max(10000),
+    height_cm: z.number().positive().max(10000),
+    carrier_id: z.string().uuid(),
+    selected_surcharges: z.array(z.string().min(2).max(40)).default([]),
+    declared_value_ngn: z.number().min(0).max(1_000_000_000).default(0),
+    pieces: z.number().int().min(1).max(1000).default(1),
+  }).safeParse(input);
+
+  if (!parsed.success) {
+    return { success: false, message: parsed.error.issues[0]?.message ?? "Check the cargo details." };
+  }
+  if (parsed.data.origin_iata === parsed.data.destination_iata) {
+    return { success: false, message: "Choose two different airports." };
+  }
+
+  const { data, error } = await admin.rpc("calculate_air_quote", {
+    p_origin_iata: parsed.data.origin_iata,
+    p_destination_iata: parsed.data.destination_iata,
+    p_actual_weight_kg: parsed.data.actual_weight_kg,
+    p_length_cm: parsed.data.length_cm,
+    p_width_cm: parsed.data.width_cm,
+    p_height_cm: parsed.data.height_cm,
+    p_carrier_id: parsed.data.carrier_id,
+    p_selected_surcharges: parsed.data.selected_surcharges,
+    p_declared_value_ngn: parsed.data.declared_value_ngn ?? 0,
+    p_pieces: parsed.data.pieces ?? 1,
+  });
+
+  if (error || !data) {
+    return { success: false, message: error?.message ?? "The tariff calculation could not be completed." };
+  }
+  return { success: true, quote: data as Record<string, unknown> };
 }
