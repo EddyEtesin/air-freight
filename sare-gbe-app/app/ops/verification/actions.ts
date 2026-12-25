@@ -160,6 +160,11 @@ export async function verifyCargoWeight(form: FormData) {
       .maybeSingle();
 
     if (initialPayment?.method === "paystack") {
+      const secret = process.env.PAYSTACK_SECRET_KEY;
+      if (!secret) {
+        back("A refund is due, but Paystack is not configured for refunds. Finance must review the refund.");
+      }
+
       const refundReference = `SGRF-${String(adjustment.id).replaceAll("-", "")}`;
       const { data: reservation, error: reserveError } = await db.rpc("reserve_weight_adjustment_refund", {
         p_adjustment: adjustment.id,
@@ -170,11 +175,6 @@ export async function verifyCargoWeight(form: FormData) {
       if (reserveError || !refund) {
         console.error("Could not reserve Paystack refund:", reserveError?.message);
         back("Cargo was verified and a refund is due, but refund processing could not start. Finance must review it.");
-      }
-
-      const secret = process.env.PAYSTACK_SECRET_KEY;
-      if (!secret) {
-        back("A refund is due, but Paystack is not configured for refunds. Finance must review the refund.");
       }
 
       try {
