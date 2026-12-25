@@ -1,8 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Activity,ArrowDownRight,ArrowUpRight,Clock3,PackageCheck,ReceiptText,Wallet } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase";
-
-export const dynamic="force-dynamic";
 
 const kpis=[
   {key:"active_shipments",label:"Active shipments",icon:PackageCheck,hint:"Currently in the network"},
@@ -11,7 +10,7 @@ const kpis=[
   {key:"todays_air_freight_revenue_ngn",label:"Today's air-freight revenue",icon:ReceiptText,hint:"Confirmed payments today",money:true},
 ] as const;
 
-export default async function Page(){
+async function OverviewContent(){
   const db=await supabaseServer();
   const {data:{user}}=await db.auth.getUser();
   const {data:profile}=user?await db.from("profiles").select("role").eq("id",user.id).single():{data:null};
@@ -40,4 +39,8 @@ export default async function Page(){
     </div>
     <section className="grid gap-3 md:grid-cols-3"><Link href="/ops/tariffs" className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-amber-300"><p className="text-xs font-semibold text-slate-500">Pricing configuration</p><p className="mt-2 text-sm font-bold">Tariff manager <ArrowUpRight size={14} className="ml-1 inline text-amber-600"/></p><p className="mt-1 text-xs text-slate-500">Manage route zones, carriers and rate cards.</p></Link><Link href="/ops/dispatch" className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-amber-300"><p className="text-xs font-semibold text-slate-500">Flight operations</p><p className="mt-2 text-sm font-bold">Flight dispatch <ArrowUpRight size={14} className="ml-1 inline text-amber-600"/></p><p className="mt-1 text-xs text-slate-500">Build manifests and monitor payload.</p></Link><Link href="/ops/legacy" className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-amber-300"><p className="text-xs font-semibold text-slate-500">Manual quote archive</p><p className="mt-2 text-sm font-bold">Legacy requests <ArrowUpRight size={14} className="ml-1 inline text-amber-600"/></p><p className="mt-1 text-xs text-slate-500">Convert historic quotes into AWBs.</p></Link></section>
   </div>;
+}
+
+export default function Page(){
+  return <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Loading operations data...</div>}><OverviewContent/></Suspense>;
 }
