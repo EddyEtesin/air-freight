@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Plane } from "lucide-react";
 
-const links = [["/quote","Request quote"],["/dashboard","Customer"],["/ops","Staff"]] as const;
+const links = [["/quote","Request quote"],["/ops","Staff"]] as const;
 
 export default function GlobalHeader(){
   const pathname=usePathname();
