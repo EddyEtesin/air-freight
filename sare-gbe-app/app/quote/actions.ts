@@ -151,14 +151,35 @@ export async function createInstantQuote(input: unknown): Promise<InstantQuoteRe
       originZone: originZone.data.code,
       destinationZone: destinationZone.data.code,
     },
+    carrierWeightRules: {
+      minimumBillableKg: Number(carrier.minimum_billable_kg),
+      roundingIncrementKg: Number(carrier.rounding_increment_kg),
+    },
     volumetricDivisor: carrier.volumetric_divisor,
     weight: weights,
     weightBracket: {
+      id: selectedBracket.id,
       minimumKg: Number(selectedBracket.minimum_kg),
       maximumKg: selectedBracket.maximum_kg == null ? null : Number(selectedBracket.maximum_kg),
       pricingModel: selectedBracket.pricing_model,
     },
     selectedServices,
+    rateCard: {
+      id: card.id,
+      effectiveFrom: card.effective_from,
+      effectiveTo: card.effective_to,
+      vatRatePercent: Number(card.vat_rate_percent),
+    },
+    surcharges: surcharges
+      .filter((charge) => !charge.optional || selectedServices.includes(charge.code))
+      .map((charge) => ({
+        code: charge.code,
+        label: charge.label,
+        calculationMethod: charge.calculation_method,
+        amount: Number(charge.amount),
+        optional: charge.optional,
+        vatApplicable: charge.vat_applicable,
+      })),
     vatRatePercent: Number(card.vat_rate_percent),
     breakdown: pricing.breakdown,
     totalNaira: pricing.total,
