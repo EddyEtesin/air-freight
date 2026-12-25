@@ -433,6 +433,10 @@ create table if not exists public.manifest_items (
   primary key (manifest_id, rfq_id)
 );
 
+alter table public.shipments
+  add column if not exists manifest_id uuid references public.flight_manifests(id);
+create index if not exists shipments_manifest_id_idx on public.shipments(manifest_id);
+
 create index if not exists flight_manifests_departure_idx
   on public.flight_manifests(status, departure_at);
 create index if not exists manifest_items_rfq_idx
@@ -564,6 +568,8 @@ begin
   perform set_config('app.audit_actor_id', p_actor::text, true);
   insert into public.manifest_items(manifest_id,rfq_id,assigned_by)
   values (p_manifest,p_rfq,p_actor);
+
+  update public.shipments set manifest_id = p_manifest where rfq_id = p_rfq;
 
   update public.rfqs set status = 'SCREENED_MANIFESTED' where id = p_rfq;
   insert into public.shipment_milestones(rfq_id,status)
