@@ -61,7 +61,11 @@ async function PayContent({ params }: { params: Promise<{ id: string }> }) {
     return (
       <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6">
         <h1 className="text-xl font-bold">Payment verification in progress</h1>
-        <p className="text-sm text-slate-600">We are waiting for Paystack to confirm this payment. Please do not make another payment. Your shipment will be booked automatically after verification.</p>
+        <p className="text-sm text-slate-600">
+          {rfq.requires_weight_verification
+            ? "We are waiting for Paystack to confirm your initial payment. Please do not make another payment. Once confirmed, the airport team will verify your cargo weight and dimensions before the airway bill is issued."
+            : "We are waiting for Paystack to confirm this payment. Please do not make another payment. Your shipment will be booked automatically after verification."}
+        </p>
         <PaymentStatusRefresh active />
         <Link href="/dashboard" className="text-sm underline">Return to your shipments</Link>
       </div>
