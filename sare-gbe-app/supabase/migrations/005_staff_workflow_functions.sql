@@ -219,6 +219,10 @@ set origin_iata=r.origin,
       select coalesce(sum(coalesce((item->>'kg')::numeric,0)),r.chargeable_kg)
       from jsonb_array_elements(coalesce(r.details->'items','[]'::jsonb)) as items(item)
     )),
+    quoted_amount_ngn=coalesce(s.quoted_amount_ngn,(
+      select q.total_kobo/100.0 from public.quotes q
+      where q.rfq_id=r.id order by q.created_at desc limit 1
+    )),
     declared_length_cm=coalesce(s.declared_length_cm,(
       select coalesce(max((item->>'l')::numeric),0)
       from jsonb_array_elements(coalesce(r.details->'items','[]'::jsonb)) as items(item)
@@ -396,7 +400,7 @@ begin
   end if;
 end $$;
 
-create or replace view public.dashboard_kpis_today with (security_invoker = true) as
+create or replace view public.dashboard_kpis_today as
 select
   (select count(*) from public.shipments s where s.cargo_status not in ('delivered')) as active_shipments,
   (select count(*) from public.shipments s where s.cargo_status in ('awaiting_verification','held')) as pending_cargo_verification,
@@ -408,7 +412,7 @@ select
   ) as todays_air_freight_revenue_ngn;
 grant select on public.dashboard_kpis_today to authenticated;
 
-create or replace view public.dashboard_route_activity_7d with (security_invoker = true) as
+create or replace view public.dashboard_route_activity_7d as
 with shipment_volume as (
   select s.created_at::date as activity_date,s.origin_iata,s.destination_iata,
          count(*)::integer as shipment_count,0::numeric as revenue_ngn
