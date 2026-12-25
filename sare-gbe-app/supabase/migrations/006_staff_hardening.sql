@@ -17,7 +17,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $profile_handle$
 begin
   insert into public.profiles(id,email,full_name)
   values(
@@ -37,7 +37,7 @@ begin
   end if;
   return new;
 end
-$;
+$profile_handle$;
 
 -- Views must execute with the querying user's privileges so the underlying
 -- table RLS policies are respected for authenticated staff.
