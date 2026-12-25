@@ -7,7 +7,7 @@ type StaffRole = "pricing_desk" | "ops_agent" | "finance" | "admin";
 
 const sections = [
   { href: "/ops", label: "Overview", roles: ["pricing_desk", "ops_agent", "finance", "admin"] },
-  { href: "/ops/rfqs", label: "Pricing desk", roles: ["pricing_desk", "admin"] },
+  { href: "/ops/rfqs", label: "Legacy requests", roles: ["pricing_desk", "admin"] },
   { href: "/ops/tariffs", label: "Tariff manager", roles: ["pricing_desk", "admin"] },
   { href: "/ops/payments", label: "Bank transfers", roles: ["finance", "admin"] },
   { href: "/ops/dispatch", label: "Dispatch", roles: ["ops_agent", "admin"] },
