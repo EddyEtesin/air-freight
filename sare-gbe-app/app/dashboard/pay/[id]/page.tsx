@@ -55,6 +55,9 @@ async function PayContent({ params }: { params: Promise<{ id: string }> }) {
         <p className="mt-2 text-sm text-slate-600">{rfq.origin} to {rfq.destination}</p>
         <p className="mt-4 text-3xl font-bold">₦{(quote.total_kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}</p>
         <p className="mt-1 text-xs text-slate-500">Quotation valid until {new Date(quote.valid_until).toLocaleString("en-NG")}</p>
+        <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
+          This amount is based on the weight and dimensions declared. Cargo will be physically weighed and measured at the airport. You will pay any verified shortfall before the shipment proceeds, and any excess payment will be refunded.
+        </p>
       </div>
       <form action={startPayment} className="space-y-3 rounded-lg border bg-white p-6">
         <input type="hidden" name="id" value={id} />
