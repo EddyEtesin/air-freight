@@ -9,7 +9,7 @@ async function TransfersContent(){
   const db=await supabaseServer();
   const [{data,error},{data:shipmentRows}] = await Promise.all([
     db.from("bank_transfers")
-      .select("id,shipment_id,transfer_ref,waybill_id,amount_ngn,receipt_path,status,review_note,created_at,shipments(awb,origin_iata,destination_iata)")
+      .select("id,shipment_id,adjustment_invoice_id,transfer_ref,waybill_id,amount_ngn,receipt_path,status,review_note,created_at,adjustment_invoice:shipment_adjustment_invoices(invoice_number),shipments(awb,origin_iata,destination_iata)")
       .order("created_at",{ascending:false}),
     db.from("shipments").select("id,awb,origin_iata,destination_iata,payment_status,quoted_amount_ngn")
       .neq("payment_status","paid").order("created_at",{ascending:false}),
