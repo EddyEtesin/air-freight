@@ -16,7 +16,24 @@ set search_path = ''
 as $$
 declare
   v_card public.air_freight_rate_cards;
+  v_origin_zone_code text;
+  v_destination_zone_code text;
 begin
+  select origin_zone_code, destination_zone_code
+    into v_origin_zone_code, v_destination_zone_code
+  from public.air_freight_rate_cards
+  where id = p_rate_card;
+
+  if not found then
+    raise exception 'Rate card not found.';
+  end if;
+
+  -- Acquire the route lock before locking the individual card row. This
+  -- avoids deadlocks when two different cards for the same route are activated.
+  perform pg_advisory_xact_lock(
+    hashtextextended(v_origin_zone_code || ':' || v_destination_zone_code, 0)
+  );
+
   select * into v_card
   from public.air_freight_rate_cards
   where id = p_rate_card
@@ -25,12 +42,6 @@ begin
   if not found then
     raise exception 'Rate card not found.';
   end if;
-
-  -- Serialize activation for a zone pair so two staff actions cannot race
-  -- to become the active default tariff.
-  perform pg_advisory_xact_lock(
-    hashtextextended(v_card.origin_zone_code || ':' || v_card.destination_zone_code, 0)
-  );
 
   if v_card.effective_from > current_date
      or (v_card.effective_to is not null and v_card.effective_to < current_date) then
@@ -195,12 +206,20 @@ begin
   end if;
 
   if exists (
-    select 1 from public.air_freight_rate_cards
-    where origin_zone_code = p_zone_code
-       or destination_zone_code = p_zone_code
+    select 1
+    from public.air_freight_rate_cards card
+    join public.rfqs rfq on rfq.pricing_rate_card_id = card.id
+    where card.origin_zone_code = p_zone_code
+       or card.destination_zone_code = p_zone_code
   ) then
-    raise exception 'This zone is used by one or more rate cards. Remove those rate cards before deleting it.';
+    raise exception 'This zone is linked to quotations that must be retained. Deactivate it instead of deleting it.';
   end if;
+
+  -- Unused route cards and their brackets/surcharges can be removed safely.
+  -- Cards referenced by customer quotations are retained by the check above.
+  delete from public.air_freight_rate_cards
+  where origin_zone_code = p_zone_code
+     or destination_zone_code = p_zone_code;
 
   delete from public.air_freight_zones
   where code = p_zone_code;
