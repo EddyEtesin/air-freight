@@ -1,0 +1,100 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { Activity, ArrowDownUp, BadgeCheck, Calculator, ChevronDown, CirclePlus, LoaderCircle, Search, X } from "lucide-react";
+import { calculateQuote, createRateCard } from "./actions";
+
+type Zone = { id: string; code: string; name: string; is_active: boolean };
+type Airport = { id: string; iata_code: string; name: string; city: string; zone_id: string };
+type Carrier = { id: string; code: string; name: string; carrier_type: string; volumetric_divisor: number; rounding_increment_kg: number };
+type Surcharge = { id: string; code: string; name: string; amount_ngn: number; percentage: number; is_percentage: boolean; is_required: boolean; is_active: boolean };
+type Rate = { id: string; name: string; origin_zone_id: string; destination_zone_id: string; carrier_id: string; vat_rate: number; effective_from: string; effective_to: string | null; is_active: boolean; pricing_zones: {code:string;name:string}|null; destination:{code:string;name:string}|null; carriers:{code:string;name:string}|null };
+type Props = { rates: Rate[]; zones: Zone[]; airports: Airport[]; carriers: Carrier[]; surcharges: Surcharge[]; loadError?: string };
+
+const money = (n: unknown) => `₦${Number(n ?? 0).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+const field = "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
+const tabs = ["Rate Cards", "Zones & Hubs", "Carriers", "Surcharges"] as const;
+type Tab = typeof tabs[number];
+
+export default function TariffManager({ rates, zones, airports, carriers, surcharges, loadError }: Props) {
+  const [tab,setTab] = useState<Tab>("Rate Cards");
+  const [drawer,setDrawer] = useState(false);
+  const [search,setSearch] = useState("");
+  const [pending,start] = useTransition();
+  const [notice,setNotice] = useState("");
+  const [form,setForm] = useState({ name:"South West → South South", origin_zone_id:"", destination_zone_id:"", carrier_id:"", min_weight_kg:"0", max_weight_kg:"", pricing_method:"base_plus_per_kg", flat_fee:"0", base_fee:"0", per_kg_fee:"0" });
+  const [sim,setSim] = useState({ origin_iata:"LOS", destination_iata:"PHC", actual_weight_kg:"25", length_cm:"60", width_cm:"40", height_cm:"40", carrier_id:carriers[0]?.id ?? "", selected_surcharges:[] as string[] });
+  const [quote,setQuote] = useState<Record<string,unknown>|null>(null);
+  const [quoteError,setQuoteError] = useState("");
+
+  const filtered = useMemo(()=>rates.filter(r=>[r.name,r.pricing_zones?.name,r.destination?.name,r.carriers?.name].join(" ").toLowerCase().includes(search.toLowerCase())),[rates,search]);
+  const airportZone = (code:string) => airports.find(a=>a.iata_code===code)?.zone_id ?? "";
+  const volumetric = (Number(sim.length_cm)*Number(sim.width_cm)*Number(sim.height_cm))/(carriers.find(c=>c.id===sim.carrier_id)?.volumetric_divisor ?? 6000);
+  const estimatedChargeable = Math.ceil(Math.max(Number(sim.actual_weight_kg)||0,volumetric)/(carriers.find(c=>c.id===sim.carrier_id)?.rounding_increment_kg ?? 1))*(carriers.find(c=>c.id===sim.carrier_id)?.rounding_increment_kg ?? 1);
+
+  function notify(message:string){setNotice(message);window.setTimeout(()=>setNotice(""),4500);}
+  function submitRate(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    start(async()=>{
+      const result=await createRateCard({...form,flat_fee:Number(form.flat_fee),base_fee:Number(form.base_fee),per_kg_fee:Number(form.per_kg_fee),min_weight_kg:Number(form.min_weight_kg),max_weight_kg:form.max_weight_kg===""?null:Number(form.max_weight_kg)});
+      if(result.error){notify(result.error);return;}
+      setDrawer(false);notify("Rate card created.");window.location.reload();
+    });
+  }
+  function runQuote(){
+    setQuoteError("");setQuote(null);
+    start(async()=>{
+      const result=await calculateQuote({...sim,actual_weight_kg:Number(sim.actual_weight_kg),length_cm:Number(sim.length_cm),width_cm:Number(sim.width_cm),height_cm:Number(sim.height_cm)});
+      if(result.error)setQuoteError(result.error);else setQuote(result.quote ?? null);
+    });
+  }
+
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-400"><span>Pricing configuration</span><span>/</span><span className="text-amber-600">Tariff manager</span></div><h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Air-freight tariff management</h1><p className="mt-1 text-sm text-slate-500">Maintain route pricing, operational zones and carrier rate logic.</p></div>
+      <button onClick={()=>setDrawer(true)} className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-[#0B132B] shadow-sm transition hover:bg-amber-600"><CirclePlus size={16}/> New Rate Card</button>
+    </div>
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {[["Active rate cards",rates.filter(r=>r.is_active).length],["Pricing zones",zones.length],["Airport hubs",airports.length],["Active carriers",carriers.length]].map(([label,value])=><div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)]"><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-950">{value}</p></div>)}
+    </div>
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(330px,3fr)]">
+      <section className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 pt-4">
+          <div className="flex gap-5 overflow-x-auto">{tabs.map(t=><button key={t} onClick={()=>setTab(t)} className={`relative whitespace-nowrap pb-4 text-sm font-semibold ${tab===t?"text-slate-950":"text-slate-400 hover:text-slate-700"}`}>{t}{tab===t&&<span className="absolute inset-x-0 bottom-0 h-0.5 bg-amber-500"/>}</button>)}</div>
+          <div className="relative mb-3"><Search size={14} className="absolute left-3 top-2.5 text-slate-400"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search records" className="w-48 rounded-lg border border-slate-200 py-2 pl-8 pr-3 text-xs outline-none focus:border-amber-500"/></div>
+        </div>
+        {loadError&&<p className="m-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{loadError}</p>}
+        {tab==="Rate Cards"&&<div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-400"><tr>{["Rate card","Origin zone","Destination zone","Carrier","VAT","Status",""].map(x=><th key={x} className="px-5 py-3 font-semibold">{x}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{filtered.map(r=><tr key={r.id} className="hover:bg-slate-50/70"><td className="px-5 py-4"><p className="font-semibold text-slate-800">{r.name}</p><p className="mt-1 font-mono text-[10px] text-slate-400">{r.id.slice(0,8).toUpperCase()}</p></td><td className="px-5 py-4"><span className="font-mono text-xs">{r.pricing_zones?.code ?? "—"}</span><p className="text-xs text-slate-500">{r.pricing_zones?.name}</p></td><td className="px-5 py-4"><span className="font-mono text-xs">{r.destination?.code ?? "—"}</span><p className="text-xs text-slate-500">{r.destination?.name}</p></td><td className="px-5 py-4 text-xs">{r.carriers?.name ?? "—"}</td><td className="px-5 py-4 font-mono text-xs">{(Number(r.vat_rate)*100).toFixed(1)}%</td><td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${r.is_active?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500"}`}>{r.is_active?"Active":"Inactive"}</span></td><td className="px-5 py-4 text-slate-400"><ChevronDown size={15}/></td></tr>)}{!filtered.length&&<tr><td colSpan={7} className="px-5 py-12 text-center text-sm text-slate-400">No rate cards found. Create your first rate card.</td></tr>}</tbody></table></div>}
+        {tab==="Zones & Hubs"&&<div className="grid gap-5 p-5 lg:grid-cols-2"><div><h3 className="mb-3 text-sm font-semibold">Pricing zones</h3>{zones.map(z=><div key={z.id} className="flex items-center justify-between border-b border-slate-100 py-3"><div><p className="text-sm font-medium">{z.name}</p><p className="font-mono text-[10px] text-slate-400">{z.code}</p></div><span className="text-xs text-emerald-700">Active</span></div>)}</div><div><h3 className="mb-3 text-sm font-semibold">Airport hubs</h3>{airports.map(a=><div key={a.id} className="flex items-center justify-between border-b border-slate-100 py-3"><div><p className="text-sm font-medium">{a.city} <span className="font-mono text-xs text-slate-400">{a.iata_code}</span></p><p className="text-xs text-slate-500">{a.name}</p></div><span className="text-[10px] text-slate-400">{zones.find(z=>z.id===a.zone_id)?.code}</span></div>)}</div></div>}
+        {tab==="Carriers"&&<div className="divide-y divide-slate-100 px-5">{carriers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-semibold text-sm">{c.name} <span className="ml-1 font-mono text-xs text-slate-400">{c.code}</span></p><p className="mt-1 text-xs text-slate-500 capitalize">{c.carrier_type} · divisor {c.volumetric_divisor} · rounding {c.rounding_increment_kg} kg</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Active</span></div>)}</div>}
+        {tab==="Surcharges"&&<div className="divide-y divide-slate-100 px-5">{surcharges.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-semibold text-sm">{s.name} <span className="ml-1 font-mono text-xs text-slate-400">{s.code}</span></p><p className="mt-1 text-xs text-slate-500">{s.is_required?"Required surcharge":"Optional surcharge"}</p></div><div className="text-right"><p className="font-mono text-sm">{s.is_percentage?`${s.percentage}%`:money(s.amount_ngn)}</p><span className="text-[10px] text-slate-400">{s.is_percentage?"of base freight":"fixed fee"}</span></div></div>)}</div>}
+      </section>
+      <aside className="sticky top-[136px] rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+        <div className="flex items-center justify-between border-b border-slate-100 p-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-amber-600">Pricing workspace</p><h2 className="mt-1 text-base font-bold">Live quote simulator</h2></div><span className="grid size-9 place-items-center rounded-lg bg-amber-50 text-amber-600"><Calculator size={18}/></span></div>
+        <div className="space-y-4 p-5">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-semibold text-slate-600">Origin<select className={field} value={sim.origin_iata} onChange={e=>setSim({...sim,origin_iata:e.target.value})}>{airports.map(a=><option key={a.iata_code} value={a.iata_code}>{a.iata_code}</option>)}</select></label>
+            <label className="text-xs font-semibold text-slate-600">Destination<select className={field} value={sim.destination_iata} onChange={e=>setSim({...sim,destination_iata:e.target.value})}>{airports.map(a=><option key={a.iata_code} value={a.iata_code}>{a.iata_code}</option>)}</select></label>
+          </div>
+          <label className="block text-xs font-semibold text-slate-600">Carrier<select className={field} value={sim.carrier_id} onChange={e=>setSim({...sim,carrier_id:e.target.value})}>{carriers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          <label className="block text-xs font-semibold text-slate-600">Actual weight (kg)<input type="number" min="0.1" step="0.1" className={field} value={sim.actual_weight_kg} onChange={e=>setSim({...sim,actual_weight_kg:e.target.value})}/></label>
+          <div><p className="mb-2 text-xs font-semibold text-slate-600">Dimensions (cm)</p><div className="grid grid-cols-3 gap-2">{(["length_cm","width_cm","height_cm"] as const).map((k,i)=><label key={k} className="text-[10px] text-slate-400">{["Length","Width","Height"][i]}<input type="number" min="0" className={field} value={sim[k]} onChange={e=>setSim({...sim,[k]:e.target.value})}/></label>)}</div></div>
+          <div className="rounded-lg bg-slate-50 p-3"><div className="flex justify-between text-xs text-slate-500"><span>Volumetric weight</span><span className="font-mono text-slate-700">{volumetric.toFixed(2)} kg</span></div><div className="mt-2 flex justify-between text-xs"><span className="font-semibold text-slate-600">Estimated chargeable</span><span className="font-mono font-bold text-slate-950">{estimatedChargeable.toFixed(2)} kg</span></div></div>
+          <div><p className="mb-2 text-xs font-semibold text-slate-600">Optional surcharges</p><div className="max-h-28 space-y-2 overflow-auto">{surcharges.filter(s=>!s.is_required).map(s=><label key={s.id} className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={sim.selected_surcharges.includes(s.id)} onChange={e=>setSim({...sim,selected_surcharges:e.target.checked?[...sim.selected_surcharges,s.id]:sim.selected_surcharges.filter(id=>id!==s.id)})} className="accent-amber-500"/>{s.name}</label>)}</div></div>
+          <button onClick={runQuote} disabled={pending||!sim.carrier_id} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B132B] px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50">{pending?<LoaderCircle size={15} className="animate-spin"/>:<Activity size={15}/>} Calculate live quote</button>
+          {quoteError&&<p className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{quoteError}</p>}
+          {quote&&<div className="space-y-2 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3"><div className="flex items-center gap-2 text-xs font-semibold text-emerald-800"><BadgeCheck size={14}/> Quote calculated</div><div className="flex justify-between text-xs text-slate-600"><span>Base freight</span><span className="font-mono">{money(quote.base_freight_ngn)}</span></div><div className="flex justify-between text-xs text-slate-600"><span>Surcharges</span><span className="font-mono">{money(quote.surcharge_total_ngn)}</span></div><div className="flex justify-between text-xs text-slate-600"><span>VAT</span><span className="font-mono">{money(quote.vat_ngn)}</span></div><div className="mt-2 border-t border-emerald-200 pt-2"><div className="flex justify-between text-sm font-bold"><span>Total estimate</span><span className="font-mono">{money(quote.total_ngn)}</span></div><p className="mt-1 text-[10px] text-slate-500">Chargeable weight: {String(quote.chargeable_weight_kg)} kg</p></div></div>}
+          {!quote&&!quoteError&&<p className="text-center text-[11px] leading-relaxed text-slate-400">The simulator uses the active route rate card and PostgreSQL pricing function.</p>}
+        </div>
+      </aside>
+    </div>
+    {drawer&&<div className="fixed inset-0 z-50 flex justify-end bg-slate-950/30" onMouseDown={e=>{if(e.target===e.currentTarget)setDrawer(false)}}><div className="h-full w-full max-w-lg overflow-y-auto bg-white shadow-2xl"><div className="flex items-center justify-between border-b border-slate-200 p-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-amber-600">Tariff configuration</p><h2 className="mt-1 text-lg font-bold">Create rate card</h2></div><button onClick={()=>setDrawer(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><form onSubmit={submitRate} className="space-y-4 p-5">
+      <label className="block text-xs font-semibold text-slate-600">Rate card name<input required className={field} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+      <div className="grid grid-cols-2 gap-3"><label className="text-xs font-semibold text-slate-600">Origin zone<select required className={field} value={form.origin_zone_id} onChange={e=>setForm({...form,origin_zone_id:e.target.value})}><option value="">Select zone</option>{zones.map(z=><option key={z.id} value={z.id}>{z.name} ({z.code})</option>)}</select></label><label className="text-xs font-semibold text-slate-600">Destination zone<select required className={field} value={form.destination_zone_id} onChange={e=>setForm({...form,destination_zone_id:e.target.value})}><option value="">Select zone</option>{zones.map(z=><option key={z.id} value={z.id}>{z.name} ({z.code})</option>)}</select></label></div>
+      <label className="block text-xs font-semibold text-slate-600">Carrier<select required className={field} value={form.carrier_id} onChange={e=>setForm({...form,carrier_id:e.target.value})}><option value="">Select carrier</option>{carriers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <div className="rounded-lg border border-slate-200 p-4"><p className="mb-3 text-sm font-semibold">First weight bracket</p><div className="grid grid-cols-2 gap-3"><label className="text-xs text-slate-600">Minimum kg<input type="number" min="0" step="0.1" className={field} value={form.min_weight_kg} onChange={e=>setForm({...form,min_weight_kg:e.target.value})}/></label><label className="text-xs text-slate-600">Maximum kg<input type="number" min="0.1" step="0.1" className={field} placeholder="No upper limit" value={form.max_weight_kg} onChange={e=>setForm({...form,max_weight_kg:e.target.value})}/></label></div><label className="mt-3 block text-xs font-semibold text-slate-600">Pricing method<select className={field} value={form.pricing_method} onChange={e=>setForm({...form,pricing_method:e.target.value})}><option value="flat_fee">Flat fee</option><option value="base_plus_per_kg">Base + per kg</option><option value="straight_per_kg">Straight per kg</option></select></label><div className="mt-3 grid grid-cols-2 gap-3">{(form.pricing_method==="flat_fee"?["flat_fee"]:form.pricing_method==="base_plus_per_kg"?["base_fee","per_kg_fee"]:["per_kg_fee"]).map(k=><label key={k} className="text-xs capitalize text-slate-600">{k.replaceAll("_"," ")} (₦)<input type="number" min="0" step="0.01" className={field} value={form[k as keyof typeof form]} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}</div></div>
+      <div className="sticky bottom-0 flex gap-3 border-t border-slate-100 bg-white py-4"><button type="button" onClick={()=>setDrawer(false)} className="flex-1 rounded-lg border border-slate-200 px-4 py-3 text-sm font-semibold">Cancel</button><button disabled={pending} className="flex-1 rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-[#0B132B] hover:bg-amber-600 disabled:opacity-50">{pending?"Saving...":"Save rate card"}</button></div>
+    </form></div></div>}
+    {notice&&<div role="status" className="fixed bottom-5 right-5 z-[60] max-w-sm rounded-xl bg-[#0B132B] px-4 py-3 text-sm text-white shadow-xl">{notice}</div>}
+  </div>;
+}
