@@ -1,9 +1,8 @@
+import { Suspense } from "react";
 import { supabaseServer } from "@/lib/supabase";
 import TariffManager from "./tariff-manager";
 
-export const dynamic = "force-dynamic";
-
-export default async function TariffPage() {
+async function TariffContent() {
   const supabase = await supabaseServer();
   const [{ data: rates, error: rateError }, { data: zones }, { data: airports }, { data: carriers }, { data: surcharges }] = await Promise.all([
     supabase.from("rate_cards").select("id,name,origin_zone_id,destination_zone_id,carrier_id,vat_rate,effective_from,effective_to,is_active,pricing_zones!rate_cards_origin_zone_id_fkey(code,name),destination:pricing_zones!rate_cards_destination_zone_id_fkey(code,name),carriers(code,name),weight_brackets(id,min_weight_kg,max_weight_kg,pricing_method,flat_fee,base_fee,per_kg_fee),rate_card_surcharges(surcharge_id)").order("created_at", { ascending: false }),
@@ -21,4 +20,8 @@ export default async function TariffPage() {
     surcharges={surcharges ?? []}
     loadError={rateError?.message}
   />;
+}
+
+export default function TariffPage(){
+  return <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Loading operations data...</div>}><TariffContent/></Suspense>;
 }
