@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import GlobalHeader from "@/components/GlobalHeader";
 import "./globals.css";
@@ -14,7 +15,7 @@ export const metadata:Metadata={
 export default function RootLayout({children}:{children:React.ReactNode}){
   return <html lang="en" className={inter.variable+" "+mono.variable}>
     <body className="min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">
-      <GlobalHeader/>
+      <Suspense fallback={null}><GlobalHeader/></Suspense>
       {children}
     </body>
   </html>;
