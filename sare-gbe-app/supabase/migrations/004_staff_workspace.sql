@@ -315,6 +315,11 @@ declare v_id uuid; v_count integer; v_bad boolean;
 begin
   if not public.has_role('pricing_desk','admin') then raise exception 'Not authorised'; end if;
   if p_origin_zone_id = p_destination_zone_id then raise exception 'Origin and destination zones must differ'; end if;
+  if not exists(select 1 from public.pricing_zones where id=p_origin_zone_id and is_active)
+     or not exists(select 1 from public.pricing_zones where id=p_destination_zone_id and is_active)
+     or not exists(select 1 from public.carriers where id=p_carrier_id and is_active) then
+    raise exception 'Select active origin and destination zones and an active carrier';
+  end if;
   if jsonb_typeof(p_brackets) <> 'array' or jsonb_array_length(p_brackets) = 0 then raise exception 'At least one weight bracket is required'; end if;
 
   with parsed as (
@@ -352,7 +357,8 @@ begin
   );
 
   insert into public.rate_card_surcharges(rate_card_id,surcharge_id)
-  select v_id,s.id from public.surcharges s where s.id=any(coalesce(p_surcharge_ids,'{}'::uuid[])) and s.is_active
+  select v_id,s.id from public.surcharges s
+  where (s.id=any(coalesce(p_surcharge_ids,'{}'::uuid[])) or s.is_required) and s.is_active
   on conflict do nothing;
   return v_id;
 end $$;
