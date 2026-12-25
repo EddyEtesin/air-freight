@@ -1,0 +1,24 @@
+import { supabaseServer } from "@/lib/supabase";
+import TariffManager from "./tariff-manager";
+
+export const dynamic = "force-dynamic";
+
+export default async function TariffPage() {
+  const supabase = await supabaseServer();
+  const [{ data: rates, error: rateError }, { data: zones }, { data: airports }, { data: carriers }, { data: surcharges }] = await Promise.all([
+    supabase.from("rate_cards").select("id,name,origin_zone_id,destination_zone_id,carrier_id,vat_rate,effective_from,effective_to,is_active,pricing_zones!rate_cards_origin_zone_id_fkey(code,name),destination:pricing_zones!rate_cards_destination_zone_id_fkey(code,name),carriers(code,name)").order("created_at", { ascending: false }),
+    supabase.from("pricing_zones").select("id,code,name,is_active").eq("is_active", true).order("code"),
+    supabase.from("airport_hubs").select("id,iata_code,name,city,zone_id").eq("is_active", true).order("iata_code"),
+    supabase.from("carriers").select("id,code,name,carrier_type,volumetric_divisor,rounding_increment_kg").eq("is_active", true).order("name"),
+    supabase.from("surcharges").select("id,code,name,amount_ngn,percentage,is_percentage,is_required,is_active").eq("is_active", true).order("name"),
+  ]);
+
+  return <TariffManager
+    rates={(rates ?? []) as never[]}
+    zones={zones ?? []}
+    airports={airports ?? []}
+    carriers={carriers ?? []}
+    surcharges={surcharges ?? []}
+    loadError={rateError?.message}
+  />;
+}
