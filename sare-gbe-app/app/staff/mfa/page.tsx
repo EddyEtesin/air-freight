@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { isStaffRole } from "@/lib/staff-auth-core.mjs";
 import StaffMfaPanel from "./StaffMfaPanel";
@@ -7,6 +8,8 @@ import StaffMfaPanel from "./StaffMfaPanel";
 type Params = Promise<{ message?: string }>;
 
 async function StaffMfaContent({ searchParams }: { searchParams: Params }) {
+  await connection();
+
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/staff/sign-in");
