@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import { Search, X, FileText, Plane, Clock3 } from "lucide-react";
 import { sendQuote } from "./actions";
 
-type Quote = { total_kobo: number; valid_until: string } | Quote[] | null;
-type Shipment = { awb: string } | Shipment[] | null;
+type QuoteRecord = { total_kobo: number; valid_until: string };
+type ShipmentRecord = { awb: string };
 type RequestRow = {
   id: string;
   origin: string;
@@ -16,8 +16,8 @@ type RequestRow = {
   details: Record<string, unknown>;
   status: string;
   created_at: string;
-  quotes?: Quote;
-  shipments?: Shipment;
+  quotes?: QuoteRecord | QuoteRecord[] | null;
+  shipments?: ShipmentRecord | ShipmentRecord[] | null;
 };
 
 const input = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
