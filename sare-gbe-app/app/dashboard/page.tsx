@@ -18,6 +18,18 @@ type ShipmentRequest = {
   destination: string;
   status: string;
   created_at: string;
+  requires_weight_verification: boolean;
+  cargo_verification_status: string | null;
+  weight_adjustments: {
+    id: string;
+    status: string;
+    adjustment_kobo: number;
+    refund_amount_kobo: number;
+    refund_status: string;
+    estimated_total_kobo: number;
+    actual_total_kobo: number;
+    verified_chargeable_kg: number;
+  }[];
   quotes: Quote[];
   shipments: {
     awb: string;
@@ -41,7 +53,7 @@ async function List({ searchParams }: { searchParams: Params }) {
   if (!user) return <p>Please log in to view your shipments.</p>;
 
   const { data, error } = await supabase.from("rfqs")
-    .select("*, quotes(*), shipments(awb, flight_number, recipient_name), shipment_milestones(status, created_at), payments(method, status, created_at, gateway_reference)")
+    .select("*, quotes(*), shipments(awb, flight_number, recipient_name), shipment_milestones(status, created_at), payments(method, status, created_at, gateway_reference, payment_purpose), weight_adjustments(id,status,adjustment_kobo,refund_amount_kobo,refund_status,estimated_total_kobo,actual_total_kobo,verified_chargeable_kg)")
     .eq("shipper_id", user.id)
     .is("archived_at", null)
     .order("created_at", { ascending: false });
