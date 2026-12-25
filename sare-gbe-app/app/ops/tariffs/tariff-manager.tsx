@@ -71,9 +71,34 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
   }
 
   function updateBracket(index:number,key:keyof Bracket,value:string) {
-    setForm(current => ({ ...current, brackets: current.brackets.map((b,i) => i===index
-      ? { ...b, [key]: key==="max_weight_kg" ? (value===""?null:Number(value)) : key==="pricing_method" ? value : Number(value) }
-      : b) }));
+    setForm(current => ({
+      ...current,
+      brackets: current.brackets.map((bracket,i) => {
+        if (i !== index) return bracket;
+        const next = { ...bracket };
+        if (key === "pricing_method") next.pricing_method = value as Bracket["pricing_method"];
+        else if (key === "max_weight_kg") next.max_weight_kg = value === "" ? null : Number(value);
+        else if (key === "min_weight_kg") next.min_weight_kg = Number(value);
+        else if (key === "flat_fee") next.flat_fee = Number(value);
+        else if (key === "base_fee") next.base_fee = Number(value);
+        else if (key === "per_kg_fee") next.per_kg_fee = Number(value);
+        return next;
+      }),
+    }));
+  }
+
+  function removeBracket(index:number) {
+    setForm(current => {
+      if (current.brackets.length === 1) return { ...current, brackets: [{ ...initialBracket }] };
+      const removed = current.brackets[index];
+      const next = current.brackets.filter((_,i) => i !== index);
+      if (index === current.brackets.length - 1) {
+        next[next.length - 1] = { ...next[next.length - 1], max_weight_kg: null };
+      } else if (index > 0) {
+        next[index - 1] = { ...next[index - 1], max_weight_kg: removed.max_weight_kg };
+      }
+      return { ...current, brackets: next };
+    });
   }
 
   function submitRate(event:FormEvent<HTMLFormElement>) {
