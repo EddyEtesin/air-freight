@@ -559,6 +559,14 @@ begin
   else
     update public.shipment_adjustment_invoices set status='void'
     where shipment_id=s.id and status='pending';
+    if s.rfq_id is not null then
+      update public.rfqs set status='RECEIVED_TERMINAL'
+      where id=s.rfq_id and status='PAID_AND_BOOKED';
+      if found then
+        insert into public.shipment_milestones(rfq_id,status)
+        values(s.rfq_id,'RECEIVED_TERMINAL');
+      end if;
+    end if;
   end if;
 
   return jsonb_build_object(
@@ -582,7 +590,16 @@ begin
   update public.shipment_adjustment_invoices set status='paid',paid_at=now(),settled_by=auth.uid() where id=i.id;
   update public.shipments set cargo_status='verified',updated_at=now() where id=i.shipment_id and cargo_status='held'
     and not exists(select 1 from public.shipment_adjustment_invoices x where x.shipment_id=i.shipment_id and x.status='pending');
-end $$;
+  update public.rfqs r set status='RECEIVED_TERMINAL'
+    from public.shipments s
+    where s.id=i.shipment_id and s.rfq_id=r.id and s.cargo_status='verified'
+      and r.status='PAID_AND_BOOKED';
+  if found then
+    insert into public.shipment_milestones(rfq_id,status)
+    select s.rfq_id,'RECEIVED_TERMINAL' from public.shipments s
+    where s.id=i.shipment_id and s.rfq_id is not null;
+  end if;
+end $;
 revoke all on function public.settle_adjustment_invoice(uuid) from public,anon;
 grant execute on function public.settle_adjustment_invoice(uuid) to authenticated,service_role;
 
@@ -626,7 +643,14 @@ begin
 
   insert into public.manifest_items(manifest_id,shipment_id,assigned_by) values(m.id,s.id,auth.uid());
   update public.shipments set manifest_id=m.id,cargo_status='manifested',updated_at=now() where id=s.id;
-end $$;
+  if s.rfq_id is not null then
+    update public.rfqs set status='SCREENED_MANIFESTED'
+    where id=s.rfq_id and status='RECEIVED_TERMINAL';
+    if found then
+      insert into public.shipment_milestones(rfq_id,status) values(s.rfq_id,'SCREENED_MANIFESTED');
+    end if;
+  end if;
+end $;
 revoke all on function public.assign_shipment_to_manifest(uuid,uuid) from public,anon;
 grant execute on function public.assign_shipment_to_manifest(uuid,uuid) to authenticated,service_role;
 
@@ -650,7 +674,11 @@ begin
   update public.shipments set cargo_status='in_transit',flight_number=m.flight_number,updated_at=now() where manifest_id=m.id;
   update public.rfqs r set status='DEPARTED_ORIGIN'
     from public.shipments s where s.manifest_id=m.id and s.rfq_id=r.id and r.status='SCREENED_MANIFESTED';
-  get diagnostics v_count = row_count;
+  insert into public.shipment_milestones(rfq_id,status)
+  select s.rfq_id,'DEPARTED_ORIGIN'
+  from public.shipments s
+  join public.rfqs r on r.id=s.rfq_id
+  where s.manifest_id=m.id and r.status='DEPARTED_ORIGIN';
   return (select count(*)::integer from public.manifest_items where manifest_id=m.id);
 end $$;
 revoke all on function public.dispatch_flight(uuid) from public,anon;
