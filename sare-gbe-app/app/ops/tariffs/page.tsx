@@ -90,13 +90,14 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
                       <input type="hidden" name="active" value={zone.active ? "false" : "true"}/>
                       <button className={secondaryButton}>{zone.active ? "Deactivate" : "Reactivate"}</button>
                     </form>
-                    {!inUse ? (
-                      <form action={deleteZone}>
-                        <input type="hidden" name="code" value={zone.code}/>
-                        <button className="rounded-md border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Remove zone</button>
-                      </form>
-                    ) : (
-                      <span className="max-w-48 text-right text-xs text-slate-500">Move its hubs and remove linked rate cards before deleting.</span>
+                    <form action={deleteZone}>
+                      <input type="hidden" name="code" value={zone.code}/>
+                      <button className="rounded-md border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Remove zone</button>
+                    </form>
+                    {inUse && (
+                      <span className="max-w-56 text-right text-xs text-slate-500">
+                        Removal is allowed only after hubs are moved and no saved customer quote depends on the zone.
+                      </span>
                     )}
                   </div>
                 </div>
@@ -158,7 +159,7 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
         </div>
 
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-          <div><h2 className="font-semibold">Existing rate cards</h2><p className="mt-1 text-xs text-slate-500">Activate a card only after adding valid weight brackets.</p></div>
+          <div><h2 className="font-semibold">Existing rate cards</h2><p className="mt-1 text-xs text-slate-500">Use the activation checklist on each card to see exactly what is still required.</p></div>
           <div className="space-y-3">
             {cardRows.map((card) => (
               <div key={card.id} className="space-y-2 rounded-lg border border-slate-200 p-3">
