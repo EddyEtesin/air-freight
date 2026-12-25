@@ -2,14 +2,14 @@
 
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { Activity, BadgeCheck, Calculator, CirclePlus, LoaderCircle, Search, Trash2, X } from "lucide-react";
-import { calculateQuote, createCarrier, createRateCard, createSurcharge } from "./actions";
+import { calculateQuote, createCarrier, createRateCard, createSurcharge, updateRateCard } from "./actions";
 
 type Zone = { id: string; code: string; name: string; is_active: boolean };
 type Airport = { id: string; iata_code: string; name: string; city: string; zone_id: string };
 type Carrier = { id: string; code: string; name: string; carrier_type: string; volumetric_divisor: number; rounding_increment_kg: number };
 type Surcharge = { id: string; code: string; name: string; amount_ngn: number; percentage: number; is_percentage: boolean; is_required: boolean; is_active: boolean };
 type Bracket = { id?: string; min_weight_kg: number; max_weight_kg: number | null; pricing_method: "flat_fee" | "base_plus_per_kg" | "straight_per_kg"; flat_fee: number; base_fee: number; per_kg_fee: number };
-type Rate = { id: string; name: string; origin_zone_id: string; destination_zone_id: string; carrier_id: string; vat_rate: number; effective_from: string; effective_to: string | null; is_active: boolean; pricing_zones: {code:string;name:string}|null; destination:{code:string;name:string}|null; carriers:{code:string;name:string}|null; weight_brackets: Bracket[] };
+type Rate = { id: string; name: string; origin_zone_id: string; destination_zone_id: string; carrier_id: string; vat_rate: number; effective_from: string; effective_to: string | null; is_active: boolean; pricing_zones: {code:string;name:string}|null; destination:{code:string;name:string}|null; carriers:{code:string;name:string}|null; weight_brackets: Bracket[]; rate_card_surcharges:{surcharge_id:string}[] };
 type Props = { rates: Rate[]; zones: Zone[]; airports: Airport[]; carriers: Carrier[]; surcharges: Surcharge[]; loadError?: string };
 type Tab = "Rate Cards" | "Zones & Hubs" | "Carriers" | "Surcharges";
 
@@ -22,6 +22,7 @@ const initialForm = () => ({ name: "New route rate card", origin_zone_id: "", de
 export default function TariffManager({ rates, zones, airports, carriers, surcharges, loadError }: Props) {
   const [tab,setTab] = useState<Tab>("Rate Cards");
   const [drawer,setDrawer] = useState(false);
+  const [selectedRateId,setSelectedRateId] = useState<string|null>(null);
   const [search,setSearch] = useState("");
   const [busy,startTransition] = useTransition();
   const [notice,setNotice] = useState("");
@@ -78,16 +79,28 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
   function submitRate(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     startTransition(async()=>{
-      const result = await createRateCard({
+      const payload = {
         ...form,
         brackets: form.brackets.map(b=>({
           min_weight_kg:Number(b.min_weight_kg),max_weight_kg:b.max_weight_kg===null?null:Number(b.max_weight_kg),
           pricing_method:b.pricing_method,flat_fee:Number(b.flat_fee),base_fee:Number(b.base_fee),per_kg_fee:Number(b.per_kg_fee),
         })),
-      });
+      };
+      const result = selectedRateId ? await updateRateCard(selectedRateId,payload) : await createRateCard(payload);
       if(result.error){notify(result.error);return;}
-      setDrawer(false);setForm(initialForm());notify("Rate card and weight brackets saved.");window.location.reload();
+      setDrawer(false);setSelectedRateId(null);setForm(initialForm());notify(selectedRateId?"Rate card updated.":"Rate card and weight brackets saved.");window.location.reload();
     });
+  }
+
+  function editRate(rate:Rate){
+    setSelectedRateId(rate.id);
+    setForm({
+      name:rate.name,origin_zone_id:rate.origin_zone_id,destination_zone_id:rate.destination_zone_id,
+      carrier_id:rate.carrier_id,
+      brackets:(rate.weight_brackets??[]).map(b=>({...b})),
+      surcharge_ids:(rate.rate_card_surcharges??[]).map(s=>s.surcharge_id),
+    });
+    setDrawer(true);
   }
 
   function submitCarrier(event:FormEvent<HTMLFormElement>){
@@ -126,7 +139,7 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Air-freight tariff management</h1>
         <p className="mt-1 text-sm text-slate-500">Manage route pricing, carrier rules and surcharge configuration.</p>
       </div>
-      {tab==="Rate Cards"&&<button onClick={()=>{setForm(initialForm());setDrawer(true);}} className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-[#0B132B] shadow-sm transition hover:bg-amber-600"><CirclePlus size={16}/> New Rate Card</button>}
+      {tab==="Rate Cards"&&<button onClick={()=>{setSelectedRateId(null);setForm(initialForm());setDrawer(true);}} className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-[#0B132B] shadow-sm transition hover:bg-amber-600"><CirclePlus size={16}/> New Rate Card</button>}
       {tab==="Carriers"&&<button onClick={()=>setConfigDrawer("carrier")} className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-[#0B132B] shadow-sm transition hover:bg-amber-600"><CirclePlus size={16}/> Add Carrier</button>}
       {tab==="Surcharges"&&<button onClick={()=>setConfigDrawer("surcharge")} className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-[#0B132B] shadow-sm transition hover:bg-amber-600"><CirclePlus size={16}/> Add Surcharge</button>}
     </div>
@@ -149,7 +162,7 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
         {loadError&&<p className="m-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">Could not load tariff data: {loadError}</p>}
 
         {tab==="Rate Cards"&&<div className="overflow-x-auto"><table className="w-full min-w-[730px] text-left text-sm">
-          <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-400"><tr>{["Rate card","Origin zone","Destination zone","Carrier","Brackets","VAT","Status"].map(x=><th key={x} className="px-5 py-3 font-semibold">{x}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-400"><tr>{["Rate card","Origin zone","Destination zone","Carrier","Brackets","VAT","Status",""].map(x=><th key={x} className="px-5 py-3 font-semibold">{x}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{filteredRates.map(r=><tr key={r.id} className="hover:bg-slate-50/70">
             <td className="px-5 py-4"><p className="font-semibold text-slate-800">{r.name}</p><p className="mt-1 font-mono text-[10px] text-slate-400">{r.id.slice(0,8).toUpperCase()}</p></td>
             <td className="px-5 py-4"><span className="font-mono text-xs">{r.pricing_zones?.code??"—"}</span><p className="text-xs text-slate-500">{r.pricing_zones?.name}</p></td>
@@ -158,7 +171,8 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
             <td className="px-5 py-4 font-mono text-xs">{r.weight_brackets?.length??0}</td>
             <td className="px-5 py-4 font-mono text-xs">{(Number(r.vat_rate)*100).toFixed(1)}%</td>
             <td className="px-5 py-4"><span className={"rounded-full px-2.5 py-1 text-[10px] font-semibold "+(r.is_active?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{r.is_active?"Active":"Inactive"}</span></td>
-          </tr>)}{!filteredRates.length&&<tr><td colSpan={7} className="px-5 py-12 text-center text-sm text-slate-400">No rate cards found. Create your first rate card.</td></tr>}</tbody>
+            <td className="px-5 py-4"><button onClick={()=>editRate(r)} className="rounded-md border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-600 hover:border-amber-400 hover:text-slate-900">Edit</button></td>
+          </tr>)}{!filteredRates.length&&<tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400">No rate cards found. Create your first rate card.</td></tr>}</tbody>
         </table></div>}
 
         {tab==="Zones & Hubs"&&<div className="grid gap-5 p-5 lg:grid-cols-2">
@@ -199,7 +213,7 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
 
     {drawer&&<div className="fixed inset-0 z-50 flex justify-end bg-slate-950/30" onMouseDown={e=>{if(e.target===e.currentTarget)setDrawer(false);}}>
       <div className="h-full w-full max-w-xl overflow-y-auto bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 p-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-amber-600">Tariff configuration</p><h2 className="mt-1 text-lg font-bold">Create rate card</h2></div><button onClick={()=>setDrawer(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div>
+        <div className="flex items-center justify-between border-b border-slate-200 p-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-amber-600">Tariff configuration</p><h2 className="mt-1 text-lg font-bold">{selectedRateId?"Edit rate card":"Create rate card"}</h2></div><button onClick={()=>setDrawer(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div>
         <form onSubmit={submitRate} className="space-y-5 p-5">
           <label className="block text-xs font-semibold text-slate-600">Rate card name<input required className={inputClass} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
           <div className="grid grid-cols-2 gap-3">
@@ -219,7 +233,7 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
           </div>
 
           <div><h3 className="text-sm font-semibold">Surcharges for this route</h3><p className="mb-3 text-[11px] text-slate-500">Required surcharges are always applied. Selected optional surcharges are available to the quote simulator.</p><div className="grid gap-2 sm:grid-cols-2">{surcharges.map(s=><label key={s.id} className="flex items-start gap-2 rounded-lg border border-slate-100 p-3 text-xs"><input type="checkbox" checked={form.surcharge_ids.includes(s.id)} onChange={e=>setForm({...form,surcharge_ids:e.target.checked?[...form.surcharge_ids,s.id]:form.surcharge_ids.filter(id=>id!==s.id)})} className="mt-0.5 accent-amber-500"/><span><span className="block font-semibold text-slate-700">{s.name}</span><span className="text-slate-400">{s.is_required?"Required":s.is_percentage?String(s.percentage)+"%":money(s.amount_ngn)}</span></span></label>)}</div></div>
-          <div className="sticky bottom-0 flex gap-3 border-t border-slate-100 bg-white py-4"><button type="button" onClick={()=>setDrawer(false)} className="flex-1 rounded-lg border border-slate-200 px-4 py-3 text-sm font-semibold">Cancel</button><button disabled={busy} className="flex-1 rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-[#0B132B] hover:bg-amber-600 disabled:opacity-50">{busy?"Saving...":"Save rate card"}</button></div>
+          <div className="sticky bottom-0 flex gap-3 border-t border-slate-100 bg-white py-4"><button type="button" onClick={()=>setDrawer(false)} className="flex-1 rounded-lg border border-slate-200 px-4 py-3 text-sm font-semibold">Cancel</button><button disabled={busy} className="flex-1 rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-[#0B132B] hover:bg-amber-600 disabled:opacity-50">{busy?"Saving...":selectedRateId?"Update rate card":"Save rate card"}</button></div>
         </form>
       </div>
     </div>}
