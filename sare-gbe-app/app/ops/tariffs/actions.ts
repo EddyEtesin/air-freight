@@ -8,6 +8,14 @@ import { HUBS } from "@/lib/validations";
 
 const codeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,20}$/);
 const money = z.coerce.number().min(0).max(100_000_000);
+const nullableMoney = z.preprocess(
+  (value) => value === "" || value === null || value === undefined ? null : Number(value),
+  z.union([z.number().min(0).max(100_000_000), z.null()]),
+);
+const nullableWeight = z.preprocess(
+  (value) => value === "" || value === null || value === undefined ? null : Number(value),
+  z.union([z.number().min(0).max(100_000), z.null()]),
+);
 
 async function authorisedTariffEditor() {
   const supabase = await supabaseServer();
@@ -114,11 +122,11 @@ export async function saveWeightBracket(form: FormData) {
   const parsed = z.object({
     rate_card_id: z.string().uuid(),
     minimum_kg: z.coerce.number().min(0).max(100000),
-    maximum_kg: z.union([z.coerce.number().min(0).max(100000), z.null()]),
+    maximum_kg: nullableWeight,
     pricing_model: z.enum(["fixed", "base_plus_per_kg", "per_kg"]),
-    fixed_fee_ngn: z.union([money, z.null()]),
-    base_fee_ngn: z.union([money, z.null()]),
-    rate_per_kg_ngn: z.union([money, z.null()]),
+    fixed_fee_ngn: nullableMoney,
+    base_fee_ngn: nullableMoney,
+    rate_per_kg_ngn: nullableMoney,
   }).superRefine((value, ctx) => {
     if (value.maximum_kg !== null && value.maximum_kg < value.minimum_kg) {
       ctx.addIssue({ code: "custom", path: ["maximum_kg"], message: "Maximum weight must be at least the minimum." });
