@@ -76,7 +76,9 @@ export async function updateRateCard(rateCardId:string,input:unknown) {
   if(!profile||!["pricing_desk","admin"].includes(profile.role))return {error:"You do not have permission to manage tariffs."};
   const {error}=await db.rpc("update_rate_card",{
     p_rate_card_id:rateCardId,p_name:parsed.data.name,
-    p_brackets:parsed.data.brackets,p_surcharge_ids:parsed.data.surcharge_ids,
+    p_origin_zone_id:parsed.data.origin_zone_id,p_destination_zone_id:parsed.data.destination_zone_id,
+    p_carrier_id:parsed.data.carrier_id,p_brackets:parsed.data.brackets,
+    p_surcharge_ids:parsed.data.surcharge_ids,
   });
   if(error)return {error:error.message};
   revalidatePath("/ops/tariffs");
@@ -135,6 +137,41 @@ export async function createSurcharge(input: unknown) {
     p_code:parsed.data.code,p_name:parsed.data.name,p_amount_ngn:parsed.data.amount_ngn,
     p_is_percentage:parsed.data.is_percentage,p_percentage:parsed.data.percentage,
     p_is_required:parsed.data.is_required,p_description:parsed.data.description??null,
+  });
+  if(error)return {error:error.message};
+  revalidatePath("/ops/tariffs");
+  return {success:true};
+}
+
+
+export async function createPricingZone(input:unknown){
+  const parsed=z.object({code:z.string().trim().min(2).max(24),name:z.string().trim().min(2),description:z.string().optional()}).safeParse(input);
+  if(!parsed.success)return {error:"Enter a valid zone code and name."};
+  const db=await supabaseServer();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)return {error:"Your session has expired."};
+  const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).single();
+  if(!profile||!["pricing_desk","admin"].includes(profile.role))return {error:"You do not have permission to manage pricing zones."};
+  const {error}=await db.rpc("create_pricing_zone",{p_code:parsed.data.code,p_name:parsed.data.name,p_description:parsed.data.description??null});
+  if(error)return {error:error.message};
+  revalidatePath("/ops/tariffs");
+  return {success:true};
+}
+
+export async function createAirportHub(input:unknown){
+  const parsed=z.object({
+    iata_code:z.string().trim().length(3),name:z.string().trim().min(2),
+    city:z.string().trim().min(2),state:z.string().trim().optional(),zone_id:z.string().uuid(),
+  }).safeParse(input);
+  if(!parsed.success)return {error:"Enter valid airport and zone details."};
+  const db=await supabaseServer();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)return {error:"Your session has expired."};
+  const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).single();
+  if(!profile||!["pricing_desk","admin"].includes(profile.role))return {error:"You do not have permission to manage airport hubs."};
+  const {error}=await db.rpc("create_airport_hub",{
+    p_iata_code:parsed.data.iata_code.toUpperCase(),p_name:parsed.data.name,
+    p_city:parsed.data.city,p_state:parsed.data.state??null,p_zone_id:parsed.data.zone_id,
   });
   if(error)return {error:error.message};
   revalidatePath("/ops/tariffs");
