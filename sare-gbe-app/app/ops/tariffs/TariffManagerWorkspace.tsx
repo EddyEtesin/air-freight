@@ -39,7 +39,7 @@ type Surcharge = {
   vat_applicable: boolean; active: boolean;
 };
 type Drawer =
-  | { kind: "rate" }
+  | { kind: "rate"; cardId?: string }
   | { kind: "zone"; code?: string }
   | { kind: "carrier"; id?: string }
   | { kind: "bracket"; cardId: string; bracketId?: string }
@@ -200,6 +200,7 @@ export default function TariffManagerWorkspace({
                             <td><span className={badge(card.active)}>{card.active ? (card.is_default ? "Active default" : "Active alternate") : "Inactive"}</span><p className="mt-1 text-[10px] text-slate-500">{card.active ? "Live" : ready ? "Ready to activate" : "Setup incomplete"}</p></td>
                             <td>
                               <div className="flex justify-end gap-2">
+                                <button type="button" className={secondaryButton} onClick={() => setDrawer({ kind: "rate", cardId: card.id })}>Edit</button>
                                 <button type="button" className={secondaryButton} onClick={() => setDrawer({ kind: "bracket", cardId: card.id })}>Manage bands</button>
                                 {card.active ? (
                                   <form action={deactivateTariffItem}><input type="hidden" name="kind" value="rate_card"/><input type="hidden" name="id" value={card.id}/><button className={secondaryButton}>Pause</button></form>
@@ -242,6 +243,7 @@ export default function TariffManagerWorkspace({
                           <td className="tabular-nums">{zoneCards.length}</td>
                           <td><span className={badge(zone.active)}>{zone.active ? "Active" : "Inactive"}</span></td>
                           <td><div className="flex justify-end gap-2">
+                            <button type="button" className={secondaryButton} onClick={() => setDrawer({ kind: "zone", code: zone.code })}>Edit</button>
                             <form action={setZoneActive}><input type="hidden" name="code" value={zone.code}/><input type="hidden" name="active" value={zone.active ? "false" : "true"}/><button className={secondaryButton}>{zone.active ? "Deactivate" : "Reactivate"}</button></form>
                             <form action={deleteZone}><input type="hidden" name="code" value={zone.code}/><button className={dangerButton}>Remove</button></form>
                           </div></td>
@@ -368,16 +370,21 @@ export default function TariffManagerWorkspace({
             <button type="button" onClick={() => setDrawer(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">Close</button>
           </header>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-            {drawer.kind === "rate" && <form action={saveRateCard} className="space-y-4">
-              <Field label="Origin zone"><select name="origin_zone_code" required className={inputClass}><option value="">Choose zone</option>{zones.map((zone) => <option key={zone.code} value={zone.code}>{zone.code} · {zone.name}</option>)}</select></Field>
-              <Field label="Destination zone"><select name="destination_zone_code" required className={inputClass}><option value="">Choose zone</option>{zones.map((zone) => <option key={zone.code} value={zone.code}>{zone.code} · {zone.name}</option>)}</select></Field>
-              <Field label="Air carrier"><select name="carrier_id" required className={inputClass}><option value="">Choose carrier</option>{carriers.filter((carrier) => carrier.active).map((carrier) => <option key={carrier.id} value={carrier.id}>{carrier.name}</option>)}</select></Field>
-              <div className="grid grid-cols-2 gap-3"><Field label="VAT rate (%)"><input name="vat_rate_percent" type="number" min="0" max="100" step="0.001" defaultValue="7.5" required className={inputClass}/></Field><Field label="Quote validity (hours)"><input name="quote_valid_hours" type="number" min="1" max="168" defaultValue="24" required className={inputClass}/></Field></div>
-              <div className="grid grid-cols-2 gap-3"><Field label="Effective from"><input name="effective_from" type="date" defaultValue={new Date().toISOString().slice(0,10)} required className={inputClass}/></Field><Field label="Effective to"><input name="effective_to" type="date" className={inputClass}/></Field></div>
-              <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" name="is_default" defaultChecked/> Default card for this route</label>
-              <div className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-500">New cards start inactive. Add at least one weight bracket and the required documentation and handling charges before activation.</div>
-              <button className={primaryButton + " w-full"}>Save rate card</button>
-            </form>}
+            {drawer.kind === "rate" && (() => {
+              const existing = cards.find((card) => card.id === drawer.cardId);
+              return <form action={saveRateCard} className="space-y-4">
+                {existing && <input type="hidden" name="id" value={existing.id}/>}
+                <Field label="Origin zone"><select name="origin_zone_code" required defaultValue={existing?.origin_zone_code ?? ""} className={inputClass}><option value="">Choose zone</option>{zones.map((zone) => <option key={zone.code} value={zone.code}>{zone.code} · {zone.name}</option>)}</select></Field>
+                <Field label="Destination zone"><select name="destination_zone_code" required defaultValue={existing?.destination_zone_code ?? ""} className={inputClass}><option value="">Choose zone</option>{zones.map((zone) => <option key={zone.code} value={zone.code}>{zone.code} · {zone.name}</option>)}</select></Field>
+                <Field label="Air carrier"><select name="carrier_id" required defaultValue={existing?.carrier_id ?? ""} className={inputClass}><option value="">Choose carrier</option>{carriers.map((carrier) => <option key={carrier.id} value={carrier.id}>{carrier.name}{carrier.active ? "" : " (inactive)"}</option>)}</select></Field>
+                <div className="grid grid-cols-2 gap-3"><Field label="VAT rate (%)"><input name="vat_rate_percent" type="number" min="0" max="100" step="0.001" defaultValue={String(existing?.vat_rate_percent ?? 7.5)} required className={inputClass}/></Field><Field label="Quote validity (hours)"><input name="quote_valid_hours" type="number" min="1" max="168" defaultValue={String(existing?.quote_valid_hours ?? 24)} required className={inputClass}/></Field></div>
+                <div className="grid grid-cols-2 gap-3"><Field label="Effective from"><input name="effective_from" type="date" defaultValue={existing?.effective_from ?? new Date().toISOString().slice(0,10)} required className={inputClass}/></Field><Field label="Effective to"><input name="effective_to" type="date" defaultValue={existing?.effective_to ?? ""} className={inputClass}/></Field></div>
+                {existing?.active && <input type="hidden" name="is_default" value={existing.is_default ? "on" : "off"}/>}
+                <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" name="is_default" value="on" defaultChecked={existing?.is_default ?? true} disabled={Boolean(existing?.active)}/> Default card for this route</label>
+                <div className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-500">{existing?.active ? "This rate card is live. Changes affect future quotations. Deactivate it before changing its default status." : "New cards start inactive. Add at least one weight bracket and the required documentation and handling charges before activation."}</div>
+                <button className={primaryButton + " w-full"}>{existing ? "Save rate card changes" : "Create rate card"}</button>
+              </form>;
+            })()}
 
             {drawer.kind === "zone" && (() => {
               const zone = zones.find((item) => item.code === drawer.code);
