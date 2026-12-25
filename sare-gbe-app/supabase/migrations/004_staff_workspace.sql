@@ -124,7 +124,7 @@ alter table public.shipments alter column id set not null;
 alter table public.shipments drop constraint if exists shipments_pkey;
 alter table public.shipments add constraint shipments_pkey primary key (id);
 alter table public.shipments alter column rfq_id drop not null;
-create unique index if not exists shipments_rfq_id_unique on public.shipments(rfq_id) where rfq_id is not null;
+alter table public.shipments add constraint shipments_rfq_id_unique unique (rfq_id);
 
 alter table public.shipments
   add column if not exists origin_iata text references public.airport_hubs(iata_code),
