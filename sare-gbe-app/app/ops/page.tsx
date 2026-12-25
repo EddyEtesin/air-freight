@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import {
   ArrowUpRight, ClipboardList, CreditCard, Plane, ShieldCheck,
-  PackageCheck, Scale, Wallet, TrendingUp, Clock3, AlertTriangle,
+  PackageCheck, Scale, Wallet, TrendingUp, Clock3,
 } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase";
 import OperationsRealtimeRefresh from "@/components/ops/OperationsRealtimeRefresh";
@@ -102,7 +102,6 @@ async function OperationsContent() {
   }
   const chartRows = [...daily.entries()].sort((a,b) => a[0].localeCompare(b[0])).slice(-7);
   const maxCount = Math.max(1, ...chartRows.map(([,v]) => v.count));
-  const maxRevenue = Math.max(1, ...chartRows.map(([,v]) => v.revenue));
 
   const cards = [
     { label: "Active shipments", value: kpis.active_shipments, note: "In the transport and delivery workflow", icon: PackageCheck, tone: "navy" },
