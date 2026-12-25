@@ -14,7 +14,7 @@ async function PayContent({ params }: { params: Promise<{ id: string }> }) {
   if (!user) redirect("/login");
 
   const { data: rfq } = await supabase.from("rfqs")
-    .select("id, origin, destination, status, quotes(total_kobo, valid_until), payments(method, status, created_at)")
+    .select("id, origin, destination, status, requires_weight_verification, cargo_verification_status, quotes(total_kobo, valid_until), payments(method, status, created_at)")
     .eq("id", id)
     .eq("shipper_id", user.id)
     .single();
@@ -24,14 +24,39 @@ async function PayContent({ params }: { params: Promise<{ id: string }> }) {
     return <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6"><h1 className="text-xl font-bold">Payment is unavailable</h1><p className="text-sm text-slate-600">This request is not currently awaiting payment.</p><Link href="/dashboard" className="underline">Return to your shipments</Link></div>;
   }
 
+  const payments = Array.isArray(rfq.payments) ? rfq.payments : [];
+  const latestPayment = [...payments].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+
+  if (rfq.requires_weight_verification && rfq.cargo_verification_status !== "awaiting_payment") {
+    return (
+      <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6">
+        <h1 className="text-xl font-bold">Initial payment is no longer due</h1>
+        <p className="text-sm text-slate-600">
+          {rfq.cargo_verification_status === "awaiting_intake"
+            ? "Your initial payment has been confirmed. The airport team must verify your cargo before the airway bill can be issued."
+            : "The cargo verification or payment adjustment process has already started. Check your shipment dashboard for the next step."}
+        </p>
+        <Link href="/dashboard" className="underline">Return to your shipments</Link>
+      </div>
+    );
+  }
+
+  if (latestPayment?.method === "bank_transfer" && latestPayment.status === "pending") {
+    return (
+      <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6">
+        <h1 className="text-xl font-bold">Bank transfer under review</h1>
+        <p className="text-sm text-slate-600">Your transfer receipt has been submitted. Please wait for Finance to review it before making another payment.</p>
+        <Link href="/dashboard" className="underline">Return to your shipments</Link>
+      </div>
+    );
+  }
+
   const quotes = Array.isArray(rfq.quotes) ? rfq.quotes : [];
   const quote = [...quotes].sort((a, b) => String(b.valid_until).localeCompare(String(a.valid_until)))[0];
   if (!quote || new Date(quote.valid_until) <= new Date()) {
     return <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6"><h1 className="text-xl font-bold">Quotation expired</h1><p className="text-sm text-slate-600">Please contact the pricing team for an updated quotation.</p><Link href="/dashboard" className="underline">Return to your shipments</Link></div>;
   }
 
-  const payments = Array.isArray(rfq.payments) ? rfq.payments : [];
-  const latestPayment = [...payments].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
   if (latestPayment?.method === "paystack" && latestPayment.status === "pending") {
     return (
       <div className="mx-auto max-w-md space-y-3 rounded-lg border bg-white p-6">
