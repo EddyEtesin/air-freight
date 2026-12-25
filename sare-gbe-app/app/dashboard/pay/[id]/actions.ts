@@ -124,7 +124,7 @@ export async function verifyPaystackPayment(form: FormData) {
   const reference = parsedReference.data;
   const db = supabaseAdmin();
   const { data: payment, error: paymentError } = await db.from("payments")
-    .select("rfq_id, method, status, amount_kobo")
+    .select("rfq_id, method, status, amount_kobo, payment_purpose")
     .eq("gateway_reference", reference)
     .eq("method", "paystack")
     .maybeSingle();
@@ -135,7 +135,7 @@ export async function verifyPaystackPayment(form: FormData) {
   }
 
   const { data: ownedRfq, error: ownershipError } = await supabase.from("rfqs")
-    .select("id")
+    .select("id, requires_weight_verification, cargo_verification_status")
     .eq("id", payment.rfq_id)
     .eq("shipper_id", user.id)
     .maybeSingle();
@@ -145,7 +145,12 @@ export async function verifyPaystackPayment(form: FormData) {
   }
 
   if (payment.status === "confirmed") {
-    redirect("/dashboard?message=Payment is confirmed. Your shipment has been booked.");
+    if (payment.payment_purpose === "weight_adjustment") {
+      redirect("/dashboard?message=The adjustment payment is confirmed. Your airway bill is being finalised.");
+    }
+    redirect(ownedRfq.requires_weight_verification
+      ? "/dashboard?message=Initial payment is confirmed. Your cargo is awaiting physical weight and dimension verification."
+      : "/dashboard?message=Payment is confirmed. Your shipment has been booked.");
   }
   if (payment.status === "rejected") {
     redirect("/dashboard?message=This payment attempt has already been rejected. You can try again.");
@@ -209,7 +214,11 @@ export async function verifyPaystackPayment(form: FormData) {
       redirect("/dashboard?message=Paystack confirms payment, but booking could not be completed. Please contact support.");
     }
 
-    redirect("/dashboard?message=Payment verified successfully. Your shipment has been booked.");
+    redirect(payment.payment_purpose === "weight_adjustment"
+      ? "/dashboard?message=The additional payment is confirmed. Your airway bill is being finalised."
+      : ownedRfq.requires_weight_verification
+        ? "/dashboard?message=Initial payment verified. Your cargo is awaiting physical weight and dimension verification."
+        : "/dashboard?message=Payment verified successfully. Your shipment has been booked.");
   }
 
   if (verification.outcome === "failed") {
@@ -233,7 +242,9 @@ export async function verifyPaystackPayment(form: FormData) {
         .maybeSingle();
 
       if (latestPayment?.status === "confirmed") {
-        redirect("/dashboard?message=Payment is already confirmed. Your shipment has been booked.");
+        redirect(ownedRfq.requires_weight_verification
+          ? "/dashboard?message=Payment is confirmed. Your cargo is awaiting physical verification."
+          : "/dashboard?message=Payment is already confirmed. Your shipment has been booked.");
       }
       if (latestPayment?.status !== "rejected") {
         redirect("/dashboard?message=Payment status changed while we were checking. Please refresh your dashboard.");
