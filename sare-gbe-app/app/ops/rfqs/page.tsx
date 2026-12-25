@@ -4,11 +4,9 @@ import { supabaseServer } from "@/lib/supabase";
 import { sendQuote } from "./actions";
 
 const fields = [["buy", "Airline buy rate per kg"], ["margin", "Margin per kg"], ["fuel", "Fuel surcharge"], ["handling", "Terminal handling"], ["dispatch", "Dispatch"], ["insurance", "Insurance"], ["hours", "Valid for (hours)"]];
-type Params = Promise<{ message?: string }>;
 
-async function Queue({ searchParams }: { searchParams: Params }) {
+async function Queue() {
   await connection();
-  const { message } = await searchParams;
   const supabase = await supabaseServer();
   const { data } = await supabase.from("rfqs").select("*").eq("status", "RFQ_SUBMITTED").is("archived_at", null).order("created_at");
 
@@ -19,7 +17,6 @@ async function Queue({ searchParams }: { searchParams: Params }) {
         <h1 className="mt-1 text-2xl font-bold">Pricing desk</h1>
         <p className="mt-1 text-sm text-slate-600">New customer requests are now quoted automatically from configured tariffs. This queue is retained for older requests that were submitted before instant quotations were enabled.</p>
       </div>
-      {message && <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">{message}</p>}
       {!data?.length && <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No requests are waiting for pricing.</p>}
       {data?.map((r) => (
         <form key={r.id} action={sendQuote} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -47,6 +44,6 @@ async function Queue({ searchParams }: { searchParams: Params }) {
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Params }) {
-  return <Suspense fallback={<p>Loading...</p>}><Queue searchParams={searchParams} /></Suspense>;
+export default function Page() {
+  return <Suspense fallback={<p>Loading...</p>}><Queue /></Suspense>;
 }
