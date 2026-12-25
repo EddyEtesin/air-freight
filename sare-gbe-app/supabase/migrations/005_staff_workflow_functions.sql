@@ -364,7 +364,11 @@ begin
     update public.payments set status='rejected' where rfq_id=t.rfq_id and method='bank_transfer' and status='pending';
     update public.rfqs set status='QUOTE_ACCEPTED' where id=t.rfq_id and status='PAYMENT_VERIFYING';
   end if;
-end $$;
+  if t.shipment_id is not null then
+    update public.shipments set payment_status='unpaid',updated_at=now()
+    where id=t.shipment_id and payment_status='pending';
+  end if;
+end $;
 
 create or replace view public.dashboard_kpis_today with (security_invoker = true) as
 select
