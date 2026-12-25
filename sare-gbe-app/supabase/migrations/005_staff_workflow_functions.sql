@@ -157,6 +157,93 @@ end $$;
 revoke execute on function public.submit_transfer(uuid,uuid,text) from public,anon,authenticated;
 grant execute on function public.submit_transfer(uuid,uuid,text) to service_role;
 
+
+-- Backfill existing customer AWBs with route and declared cargo details so the
+-- upgraded terminal workspace can process shipments created before this migration.
+update public.shipments s
+set origin_iata=r.origin,
+    destination_iata=r.destination,
+    declared_chargeable_weight_kg=coalesce(s.declared_chargeable_weight_kg,r.chargeable_kg),
+    declared_weight_kg=coalesce(s.declared_weight_kg,(
+      select coalesce(sum(coalesce((item->>'kg')::numeric,0)),r.chargeable_kg)
+      from jsonb_array_elements(coalesce(r.details->'items','[]'::jsonb)) as items(item)
+    )),
+    declared_length_cm=coalesce(s.declared_length_cm,(
+      select coalesce(max((item->>'l')::numeric),0)
+      from jsonb_array_elements(coalesce(r.details->'items','[]'::jsonb)) as items(item)
+    )),
+    declared_width_cm=coalesce(s.declared_width_cm,(
+      select coalesce(max((item->>'w')::numeric),0)
+      from jsonb_array_elements(coalesce(r.details->'items','[]'::jsonb)) as items(item)
+    )),
+    declared_height_cm=coalesce(s.declared_height_cm,(
+      select coalesce(max((item->>'h')::numeric),0)
+      from jsonb_array_elements(coalesce(r.details->'items','[]'::jsonb)) as items(item)
+    )),
+    payment_status='paid',
+    carrier_id=coalesce(s.carrier_id,(
+      select rc.carrier_id
+      from public.rate_cards rc
+      join public.airport_hubs oh on oh.zone_id=rc.origin_zone_id and oh.iata_code=r.origin
+      join public.airport_hubs dh on dh.zone_id=rc.destination_zone_id and dh.iata_code=r.destination
+      where rc.is_active and rc.effective_from<=now() and (rc.effective_to is null or rc.effective_to>now())
+      order by rc.effective_from desc limit 1
+    ))
+from public.rfqs r
+where s.rfq_id=r.id and s.origin_iata is null;
+
+create or replace function public.update_rate_card(
+  p_rate_card_id uuid,p_name text,p_brackets jsonb,p_surcharge_ids uuid[] default '{}'::uuid[]
+)
+returns void language plpgsql security definer set search_path = '' as $
+declare v_bad boolean;
+begin
+  if not public.has_role('pricing_desk','admin') then raise exception 'Not authorised'; end if;
+  perform 1 from public.rate_cards where id=p_rate_card_id for update;
+  if not found then raise exception 'Rate card not found'; end if;
+  if trim(p_name)='' or jsonb_typeof(p_brackets)<>'array' or jsonb_array_length(p_brackets)=0 then
+    raise exception 'Rate card name and at least one bracket are required';
+  end if;
+
+  with parsed as (
+    select * from jsonb_to_recordset(p_brackets) as x(
+      min_weight_kg numeric,max_weight_kg numeric,pricing_method text,
+      flat_fee numeric,base_fee numeric,per_kg_fee numeric
+    )
+  ), ordered as (
+    select *,row_number() over(order by min_weight_kg) rn,count(*) over() total,
+      lag(max_weight_kg) over(order by min_weight_kg) prior_max
+    from parsed
+  )
+  select exists(
+    select 1 from ordered
+    where (rn=1 and min_weight_kg<>0)
+      or (rn>1 and (prior_max is null or min_weight_kg<>prior_max))
+      or (rn<total and max_weight_kg is null)
+      or (rn=total and max_weight_kg is not null)
+      or (pricing_method not in ('flat_fee','base_plus_per_kg','straight_per_kg'))
+      or (max_weight_kg is not null and max_weight_kg<=min_weight_kg)
+  ) into v_bad;
+  if v_bad then raise exception 'Weight brackets must be contiguous from zero and finish with an open-ended final bracket'; end if;
+
+  update public.rate_cards set name=trim(p_name),updated_at=now() where id=p_rate_card_id;
+  delete from public.weight_brackets where rate_card_id=p_rate_card_id;
+  insert into public.weight_brackets(rate_card_id,min_weight_kg,max_weight_kg,pricing_method,flat_fee,base_fee,per_kg_fee)
+  select p_rate_card_id,x.min_weight_kg,x.max_weight_kg,x.pricing_method::public.rate_method,
+    coalesce(x.flat_fee,0),coalesce(x.base_fee,0),coalesce(x.per_kg_fee,0)
+  from jsonb_to_recordset(p_brackets) as x(
+    min_weight_kg numeric,max_weight_kg numeric,pricing_method text,
+    flat_fee numeric,base_fee numeric,per_kg_fee numeric
+  );
+  delete from public.rate_card_surcharges where rate_card_id=p_rate_card_id;
+  insert into public.rate_card_surcharges(rate_card_id,surcharge_id)
+  select p_rate_card_id,s.id from public.surcharges s
+  where s.id=any(coalesce(p_surcharge_ids,'{}'::uuid[])) and s.is_active
+  on conflict do nothing;
+end $;
+revoke all on function public.update_rate_card(uuid,text,jsonb,uuid[]) from public,anon;
+grant execute on function public.update_rate_card(uuid,text,jsonb,uuid[]) to authenticated,service_role;
+
 create or replace function public.approve_bank_transfer(p_transfer_id uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 declare t public.bank_transfers; p public.payments; v_shipment_id uuid;
