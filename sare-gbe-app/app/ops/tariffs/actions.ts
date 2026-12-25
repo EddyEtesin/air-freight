@@ -225,3 +225,26 @@ export async function activateRateCard(form: FormData) {
   }
   back("Rate card is active. Customers can now receive instant quotations for routes in these zones.");
 }
+
+export async function deactivateTariffItem(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const parsed = z.object({
+    kind: z.enum(["carrier", "rate_card", "weight_bracket", "surcharge"]),
+    id: z.string().uuid(),
+  }).safeParse({ kind: form.get("kind"), id: form.get("id") });
+  if (!parsed.success) back("Invalid tariff record.");
+
+  const table = {
+    carrier: "air_freight_carriers",
+    rate_card: "air_freight_rate_cards",
+    weight_bracket: "air_freight_weight_brackets",
+    surcharge: "air_freight_surcharges",
+  }[parsed.data.kind];
+
+  const { error } = await db.from(table).update({ active: false }).eq("id", parsed.data.id);
+  if (error) {
+    console.error("Tariff deactivation failed:", error.message);
+    back("Could not deactivate this tariff record.");
+  }
+  back("Tariff record deactivated. Existing quotations are not changed.");
+}
