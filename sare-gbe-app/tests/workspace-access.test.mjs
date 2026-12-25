@@ -16,6 +16,7 @@ test("shipper accounts enter the customer workspace only", () => {
 test("pricing desk can open the pricing desk but not other staff desks", () => {
   assert.equal(canAccessOperationsPath("pricing_desk", "/ops"), true);
   assert.equal(canAccessOperationsPath("pricing_desk", "/ops/rfqs"), true);
+  assert.equal(canAccessOperationsPath("pricing_desk", "/ops/tariffs"), true);
   assert.equal(canAccessOperationsPath("pricing_desk", "/ops/payments"), false);
   assert.equal(canAccessOperationsPath("pricing_desk", "/ops/dispatch"), false);
 });
@@ -23,6 +24,7 @@ test("pricing desk can open the pricing desk but not other staff desks", () => {
 test("finance can open only finance operations", () => {
   assert.equal(canAccessOperationsPath("finance", "/ops/payments"), true);
   assert.equal(canAccessOperationsPath("finance", "/ops/rfqs"), false);
+  assert.equal(canAccessOperationsPath("finance", "/ops/tariffs"), false);
 });
 
 test("operations agents can open dispatch only", () => {
@@ -36,6 +38,7 @@ test("admins can access all staff areas but not customer workspace", () => {
   assert.equal(canAccessOperationsPath("admin", "/ops/payments"), true);
   assert.equal(canAccessOperationsPath("admin", "/ops/dispatch"), true);
   assert.equal(canAccessOperationsPath("admin", "/ops/audit"), true);
+  assert.equal(canAccessOperationsPath("admin", "/ops/tariffs"), true);
   assert.equal(getWorkspaceHome("admin"), "/ops");
 });
 
