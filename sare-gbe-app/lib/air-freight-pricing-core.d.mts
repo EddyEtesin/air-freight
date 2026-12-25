@@ -20,6 +20,7 @@ export type AirFreightWeightBreakdown = {
 
 export type AirFreightWeightBracket = {
   id?: string;
+  name?: string;
   active: boolean;
   minimum_kg: number;
   maximum_kg: number | null;
