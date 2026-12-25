@@ -121,6 +121,7 @@ export async function saveWeightBracket(form: FormData) {
   const maximumRaw = String(form.get("maximum_kg") ?? "").trim();
   const parsed = z.object({
     rate_card_id: z.string().uuid(),
+    name: z.string().trim().min(2).max(80),
     minimum_kg: z.coerce.number().min(0).max(100000),
     maximum_kg: nullableWeight,
     pricing_model: z.enum(["fixed", "base_plus_per_kg", "per_kg"]),
@@ -142,6 +143,7 @@ export async function saveWeightBracket(form: FormData) {
     }
   }).safeParse({
     rate_card_id: form.get("rate_card_id"),
+    name: form.get("name"),
     minimum_kg: form.get("minimum_kg"),
     maximum_kg: maximumRaw === "" ? null : maximumRaw,
     pricing_model: form.get("pricing_model"),
@@ -204,38 +206,15 @@ export async function activateRateCard(form: FormData) {
   const { db } = await authorisedTariffEditor();
   const id = z.string().uuid().safeParse(form.get("id"));
   if (!id.success) back("Invalid rate card.");
-  const { data: card, error: cardError } = await db.from("air_freight_rate_cards")
-    .select("id, origin_zone_code, destination_zone_code, carrier_id, effective_from, effective_to")
-    .eq("id", id.data)
-    .single();
-  if (cardError || !card) back("Rate card not found.");
 
-  const today = new Date().toISOString().slice(0, 10);
-  if (card.effective_from > today || (card.effective_to && card.effective_to < today)) {
-    back("This rate card is outside its effective dates.");
-  }
-
-  const [carrier, brackets, surcharges, originHubs, destinationHubs] = await Promise.all([
-    db.from("air_freight_carriers").select("id").eq("id", card.carrier_id).eq("active", true).single(),
-    db.from("air_freight_weight_brackets").select("id").eq("rate_card_id", card.id).eq("active", true),
-    db.from("air_freight_surcharges").select("code, optional").eq("rate_card_id", card.id).eq("active", true),
-    db.from("air_freight_hubs").select("hub_code").eq("zone_code", card.origin_zone_code),
-    db.from("air_freight_hubs").select("hub_code").eq("zone_code", card.destination_zone_code),
-  ]);
-  if (!carrier.data) back("Activate the carrier before activating this rate card.");
-  if (!brackets.data?.length) back("Add at least one active weight bracket before activating this rate card.");
-  if (!originHubs.data?.length || !destinationHubs.data?.length) back("Assign at least one airport hub to both zones.");
-  if (!surcharges.data?.some((charge) => charge.code === "documentation" && !charge.optional)
-    || !surcharges.data?.some((charge) => charge.code === "handling" && !charge.optional)) {
-    back("Add required documentation and airport handling charges before activating this rate card.");
-  }
-
-  const { error } = await db.from("air_freight_rate_cards").update({ active: true }).eq("id", card.id);
+  const { error } = await db.rpc("activate_air_freight_rate_card", {
+    p_rate_card: id.data,
+  });
   if (error) {
     console.error("Rate card activation failed:", error.message);
-    back("Could not activate this rate card. Check whether another default rate card already exists for this zone pair.");
+    back(error.message || "Could not activate this rate card.");
   }
-  back("Rate card is active. Customers can now receive instant quotations for routes in these zones.");
+  back("Rate card activated. Any previous active default for this route has been retired.");
 }
 
 export async function deactivateTariffItem(form: FormData) {
@@ -259,4 +238,41 @@ export async function deactivateTariffItem(form: FormData) {
     back("Could not deactivate this tariff record.");
   }
   back("Tariff record deactivated. Existing quotations are not changed.");
+}
+
+
+export async function setZoneActive(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const parsed = z.object({
+    code: codeSchema,
+    active: z.enum(["true", "false"]),
+  }).safeParse({ code: form.get("code"), active: form.get("active") });
+  if (!parsed.success) back("Choose a valid pricing zone.");
+
+  const { error } = await db.rpc("set_air_freight_zone_active", {
+    p_zone_code: parsed.data.code,
+    p_active: parsed.data.active === "true",
+  });
+  if (error) {
+    console.error("Pricing zone status change failed:", error.message);
+    back(error.message || "Could not update the pricing zone.");
+  }
+  back(parsed.data.active === "true"
+    ? "Pricing zone reactivated. Its previous rate cards remain inactive until you activate them."
+    : "Pricing zone deactivated. Any rate cards using it were also deactivated. Existing quotes are unchanged.");
+}
+
+export async function deleteZone(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const code = codeSchema.safeParse(form.get("code"));
+  if (!code.success) back("Choose a valid pricing zone.");
+
+  const { error } = await db.rpc("delete_air_freight_zone", {
+    p_zone_code: code.data,
+  });
+  if (error) {
+    console.error("Pricing zone deletion failed:", error.message);
+    back(error.message || "Could not remove this pricing zone.");
+  }
+  back("Pricing zone removed.");
 }
