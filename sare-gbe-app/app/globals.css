@@ -13,7 +13,7 @@
 
 @theme inline {
   --font-sans: var(--font-inter), Arial, Helvetica, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
@@ -47,7 +47,7 @@
   }
 
   code, pre, .font-mono {
-    font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+    font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
   }
 }
 
