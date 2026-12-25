@@ -45,7 +45,11 @@ export async function review(form: FormData) {
       console.error("Bank transfer confirmation failed:", error.message);
       redirect("/ops/payments?message=Could not confirm the transfer");
     }
-    redirect("/ops/payments?message=" + encodeURIComponent(`Payment confirmed. AWB: ${awb}`));
+    redirect("/ops/payments?message=" + encodeURIComponent(
+      awb
+        ? `Payment confirmed. AWB: ${awb}`
+        : "Initial payment confirmed. The shipment is awaiting physical cargo verification.",
+    ));
   }
 
   const { error } = await db.rpc("reject_bank_transfer", {
@@ -58,4 +62,34 @@ export async function review(form: FormData) {
   }
 
   redirect("/ops/payments?message=Bank transfer rejected");
+}
+
+
+export async function completeManualRefund(form: FormData) {
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/staff/sign-in");
+
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!profile || !["finance", "admin"].includes(profile.role)) redirect("/ops");
+  const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (assurance?.currentLevel !== "aal2") redirect("/staff/mfa");
+
+  const parsed = z.object({
+    id: z.string().uuid(),
+    reference: z.string().trim().min(5).max(100),
+  }).safeParse({ id: form.get("id"), reference: form.get("reference") });
+  if (!parsed.success) redirect("/ops/payments?message=Enter the bank refund transaction reference.");
+
+  const { data: awb, error } = await supabaseAdmin().rpc("complete_manual_weight_adjustment_refund", {
+    p_adjustment: parsed.data.id,
+    p_actor: user.id,
+    p_reference: parsed.data.reference,
+  });
+  if (error) {
+    console.error("Manual weight adjustment refund confirmation failed:", error.message);
+    redirect("/ops/payments?message=" + encodeURIComponent("Could not confirm the manual refund. Check that the refund was sent and that it is a bank-transfer adjustment."));
+  }
+
+  redirect("/ops/payments?message=" + encodeURIComponent(`Refund recorded. Cargo adjustment settled and AWB issued: ${awb}`));
 }
