@@ -128,7 +128,7 @@ export async function verifyCargoWeight(form: FormData) {
     back(error instanceof Error ? error.message : "Could not calculate the verified cargo price.");
   }
 
-  const { data: adjustmentId, error: verifyError } = await db.rpc("record_cargo_weight_verification", {
+  const { data: adjustmentId, error: verifyError } = await db.rpc("record_cargo_weight_verification_with_audit_actor", {
     p_rfq: rfq.id,
     p_actor: user.id,
     p_verified_items: verifiedItems,
