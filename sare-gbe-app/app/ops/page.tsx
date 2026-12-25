@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { Activity,ArrowDownRight,ArrowUpRight,Clock3,PackageCheck,ReceiptText,Wallet } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase";
 
@@ -11,6 +12,7 @@ const kpis=[
 ] as const;
 
 async function OverviewContent(){
+  await io();
   const db=await supabaseServer();
   const {data:{user}}=await db.auth.getUser();
   const {data:profile}=user?await db.from("profiles").select("role").eq("id",user.id).single():{data:null};
