@@ -4,13 +4,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 
-async function authorised(){
+type AuthorisedSession = { db: Awaited<ReturnType<typeof supabaseServer>> | null; error: string | null };
+
+async function authorised(): Promise<AuthorisedSession> {
   const db=await supabaseServer();
   const {data:{user}}=await db.auth.getUser();
-  if(!user)return {error:"Your session has expired." as const};
+  if(!user)return {db:null,error:"Your session has expired."};
   const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).single();
-  if(!profile||!["ops_agent","admin"].includes(profile.role))return {error:"You do not have permission to manage dispatch." as const};
-  return {db};
+  if(!profile||!["ops_agent","admin"].includes(profile.role)) {
+    return {db:null,error:"You do not have permission to manage dispatch."};
+  }
+  return {db,error:null};
 }
 
 export async function createFlight(input:unknown){
