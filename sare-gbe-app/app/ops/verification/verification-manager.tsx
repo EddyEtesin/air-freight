@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect,useState,useTransition } from "react";
+import { useState,useTransition } from "react";
 import { AlertTriangle,CheckCircle2,ClipboardCheck,Scale } from "lucide-react";
 import { settleAdjustmentInvoice,verifyCargo } from "./actions";
 
@@ -11,11 +11,25 @@ const money=(n:number)=>"₦"+n.toLocaleString("en-NG",{minimumFractionDigits:2,
 const control="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
 
 export default function CargoVerificationManager({shipments,canSettle,loadError}:Props){
-  const [selectedId,setSelectedId]=useState(shipments[0]?.id??"");
-  const [values,setValues]=useState({weight:"",length:"",width:"",height:""});
+  const firstShipment=shipments[0];
+  const [selectedId,setSelectedId]=useState(firstShipment?.id??"");
+  const [values,setValues]=useState({
+    weight:String(firstShipment?.verified_weight_kg??firstShipment?.declared_weight_kg??""),
+    length:String(firstShipment?.verified_length_cm??firstShipment?.declared_length_cm??0),
+    width:String(firstShipment?.verified_width_cm??firstShipment?.declared_width_cm??0),
+    height:String(firstShipment?.verified_height_cm??firstShipment?.declared_height_cm??0),
+  });
   const [busy,start]=useTransition();const [notice,setNotice]=useState("");
   const selected=shipments.find(s=>s.id===selectedId)??shipments[0];
-  useEffect(()=>{if(selected){setSelectedId(selected.id);setValues({weight:String(selected.verified_weight_kg??selected.declared_weight_kg??""),length:String(selected.verified_length_cm??selected.declared_length_cm??0),width:String(selected.verified_width_cm??selected.declared_width_cm??0),height:String(selected.verified_height_cm??selected.declared_height_cm??0)});}},[selectedId,shipments]);
+  function selectShipment(shipment:Shipment){
+    setSelectedId(shipment.id);
+    setValues({
+      weight:String(shipment.verified_weight_kg??shipment.declared_weight_kg??""),
+      length:String(shipment.verified_length_cm??shipment.declared_length_cm??0),
+      width:String(shipment.verified_width_cm??shipment.declared_width_cm??0),
+      height:String(shipment.verified_height_cm??shipment.declared_height_cm??0),
+    });
+  }
   function notify(s:string){setNotice(s);window.setTimeout(()=>setNotice(""),5000);}
   function verify(){if(!selected)return;start(async()=>{const result=await verifyCargo({shipment_id:selected.id,verified_weight_kg:Number(values.weight),length_cm:Number(values.length),width_cm:Number(values.width),height_cm:Number(values.height)});if(result.error){notify(result.error);return;}notify(Boolean(result.result?.chargeable_discrepancy)?"Chargeable weight discrepancy found. Adjustment invoice created.":"Cargo verified successfully.");window.location.reload();});}
   function settle(invoiceId:string){start(async()=>{const result=await settleAdjustmentInvoice(invoiceId);if(result.error){notify(result.error);return;}notify("Adjustment invoice settled. Cargo is cleared for dispatch.");window.location.reload();});}
@@ -25,7 +39,7 @@ export default function CargoVerificationManager({shipments,canSettle,loadError}
     <div><p className="text-xs font-semibold uppercase tracking-[.14em] text-slate-400">Terminal intake</p><h1 className="mt-2 text-2xl font-bold tracking-tight">Cargo verification</h1><p className="mt-1 text-sm text-slate-500">Record actual scale weight and dimensions before cargo can enter dispatch.</p></div>
     {loadError&&<p className="rounded-lg bg-red-50 p-3 text-sm text-amber-800">{loadError}</p>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.65fr)]">
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white"><div className="border-b border-slate-100 p-4"><div className="flex items-center justify-between"><h2 className="text-sm font-bold">Awaiting terminal check-in</h2><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">{shipments.length} items</span></div></div><div className="max-h-[680px] divide-y divide-slate-100 overflow-y-auto">{shipments.map(s=><button key={s.id} onClick={()=>setSelectedId(s.id)} className={"w-full px-4 py-4 text-left transition "+(selected?.id===s.id?"bg-amber-50/70 ring-1 ring-inset ring-amber-200":"hover:bg-slate-50")}><div className="flex items-center justify-between gap-2"><span className="font-mono text-xs font-bold text-slate-900">{s.awb}</span><span className={"rounded-full px-2 py-1 text-[9px] font-semibold "+(s.cargo_status==="held"?"bg-red-50 text-red-700":"bg-amber-50 text-amber-700")}>{s.cargo_status==="held"?"Held":"Needs check"}</span></div><p className="mt-2 font-mono text-[11px] text-slate-500">{s.origin_iata??"—"} → {s.destination_iata??"—"}</p><div className="mt-2 flex justify-between text-[11px] text-slate-500"><span>Declared weight</span><span className="font-mono text-slate-700">{s.declared_weight_kg??"—"} kg</span></div>{s.payment_status!=="paid"&&<p className="mt-2 text-[10px] font-semibold text-orange-700">Payment not cleared</p>}</button>)}{!shipments.length&&<div className="p-10 text-center text-sm text-slate-400"><CheckCircle2 size={24} className="mx-auto mb-2 text-emerald-500"/>No cargo awaiting verification.</div>}</div></section>
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white"><div className="border-b border-slate-100 p-4"><div className="flex items-center justify-between"><h2 className="text-sm font-bold">Awaiting terminal check-in</h2><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">{shipments.length} items</span></div></div><div className="max-h-[680px] divide-y divide-slate-100 overflow-y-auto">{shipments.map(s=><button key={s.id} onClick={()=>selectShipment(s)} className={"w-full px-4 py-4 text-left transition "+(selected?.id===s.id?"bg-amber-50/70 ring-1 ring-inset ring-amber-200":"hover:bg-slate-50")}><div className="flex items-center justify-between gap-2"><span className="font-mono text-xs font-bold text-slate-900">{s.awb}</span><span className={"rounded-full px-2 py-1 text-[9px] font-semibold "+(s.cargo_status==="held"?"bg-red-50 text-red-700":"bg-amber-50 text-amber-700")}>{s.cargo_status==="held"?"Held":"Needs check"}</span></div><p className="mt-2 font-mono text-[11px] text-slate-500">{s.origin_iata??"—"} → {s.destination_iata??"—"}</p><div className="mt-2 flex justify-between text-[11px] text-slate-500"><span>Declared weight</span><span className="font-mono text-slate-700">{s.declared_weight_kg??"—"} kg</span></div>{s.payment_status!=="paid"&&<p className="mt-2 text-[10px] font-semibold text-orange-700">Payment not cleared</p>}</button>)}{!shipments.length&&<div className="p-10 text-center text-sm text-slate-400"><CheckCircle2 size={24} className="mx-auto mb-2 text-emerald-500"/>No cargo awaiting verification.</div>}</div></section>
       {selected?<section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-amber-600">Shipment inspector</p><h2 className="mt-1 font-mono text-lg font-bold">{selected.awb}</h2><p className="mt-1 text-xs text-slate-500">{selected.origin_iata} → {selected.destination_iata} · {selected.carriers?.name??"Carrier not assigned"}</p></div><span className={"rounded-full px-3 py-1.5 text-[10px] font-semibold "+(selected.payment_status==="paid"?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>Payment {selected.payment_status}</span></div>
         <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-slate-200 p-4"><p className="text-xs font-semibold text-slate-500">Declared cargo</p><p className="mt-3 text-2xl font-mono font-semibold">{Number(selected.declared_weight_kg??0).toFixed(2)} <span className="text-xs font-normal text-slate-400">kg actual</span></p><p className="mt-2 text-xs text-slate-500">{selected.declared_length_cm??0} × {selected.declared_width_cm??0} × {selected.declared_height_cm??0} cm</p><p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">Declared chargeable <b className="float-right font-mono text-slate-800">{selected.declared_chargeable_weight_kg??"—"} kg</b></p></div><div className="rounded-lg border border-slate-200 p-4"><p className="text-xs font-semibold text-slate-500">Last verified cargo</p><p className="mt-3 text-2xl font-mono font-semibold">{Number(selected.verified_weight_kg??0).toFixed(2)} <span className="text-xs font-normal text-slate-400">kg actual</span></p><p className="mt-2 text-xs text-slate-500">{selected.verified_length_cm??0} × {selected.verified_width_cm??0} × {selected.verified_height_cm??0} cm</p><p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">Verified chargeable <b className="float-right font-mono text-slate-800">{selected.verified_chargeable_weight_kg??"—"} kg</b></p></div></div>
