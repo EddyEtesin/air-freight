@@ -22,6 +22,18 @@ type ShipmentRequest = {
   destination: string;
   status: string;
   created_at: string;
+  requires_weight_verification: boolean;
+  cargo_verification_status: string | null;
+  weight_adjustments: {
+    id: string;
+    status: string;
+    adjustment_kobo: number;
+    refund_amount_kobo: number;
+    refund_status: string;
+    estimated_total_kobo: number;
+    actual_total_kobo: number;
+    verified_chargeable_kg: number;
+  }[];
   quotes: Quote[];
   shipments: {
     awb: string;
@@ -34,6 +46,7 @@ type ShipmentRequest = {
     status: string;
     created_at: string;
     gateway_reference: string | null;
+    payment_purpose?: string;
   }[];
 };
 
@@ -57,6 +70,7 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
   const latestPayment = [...(request.payments ?? [])].sort((a, b) =>
     b.created_at.localeCompare(a.created_at),
   )[0];
+  const adjustment = request.weight_adjustments?.[0];
 
   const pendingPaystack =
     request.status === "QUOTE_ACCEPTED"
@@ -65,6 +79,10 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
 
   const failedPaystack =
     latestPayment?.method === "paystack" && latestPayment.status === "rejected";
+  const pendingBankTransfer =
+    latestPayment?.method === "bank_transfer" && latestPayment.status === "pending";
+  const awaitingCargoIntake =
+    request.requires_weight_verification && request.cargo_verification_status === "awaiting_intake";
 
   const hasUnresolvedPayment = (request.payments ?? []).some(
     (payment) => payment.status === "pending" || payment.status === "confirmed",
@@ -113,6 +131,18 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
             )}
             {failedPaystack && (
               <p className="text-xs font-medium text-red-700">Last payment failed. Retry is available.</p>
+            )}
+            {awaitingCargoIntake && (
+              <p className="text-xs font-medium text-amber-800">Initial payment received. Awaiting airport weight verification.</p>
+            )}
+            {request.cargo_verification_status === "adjustment_due" && adjustment && (
+              <p className="text-xs font-semibold text-amber-800">Verified cargo. Additional balance due: {naira(Number(adjustment.adjustment_kobo) / 100)}</p>
+            )}
+            {request.cargo_verification_status === "refund_processing" && (
+              <p className="text-xs font-medium text-amber-800">Verified cargo. Refund processing is in progress.</p>
+            )}
+            {request.cargo_verification_status === "refund_due" && (
+              <p className="text-xs font-medium text-amber-800">Verified cargo. Your excess payment is awaiting refund processing.</p>
             )}
           </div>
 
@@ -166,6 +196,42 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
             </section>
           )}
 
+          {pendingBankTransfer && (
+            <section role="status" className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-4">
+              <h3 className="font-semibold text-amber-950">Bank transfer under review</h3>
+              <p className="text-sm text-amber-900">Your transfer receipt has been submitted. Please wait for the finance team to verify it before making another payment.</p>
+            </section>
+          )}
+
+          {awaitingCargoIntake && (
+            <section role="status" className="rounded-md border border-amber-200 bg-amber-50 p-4">
+              <h3 className="font-semibold text-amber-950">Awaiting airport cargo verification</h3>
+              <p className="mt-1 text-sm text-amber-900">Your initial payment has been confirmed. Our airport team will check the physical weight and dimensions before the airway bill is issued.</p>
+            </section>
+          )}
+
+          {request.cargo_verification_status === "adjustment_due" && adjustment && (
+            <section className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4">
+              <div>
+                <h3 className="font-semibold text-amber-950">Additional payment required</h3>
+                <p className="mt-1 text-sm text-amber-900">Your cargo has been physically checked. The final charge is higher than the amount initially paid.</p>
+                <p className="mt-2 text-lg font-bold text-amber-950">{naira(Number(adjustment.adjustment_kobo) / 100)} due</p>
+              </div>
+              <Link href={`/dashboard/adjustment/${adjustment.id}`} className="block rounded-md bg-amber-500 p-3 text-center text-sm font-semibold text-slate-950">
+                Pay verified balance
+              </Link>
+            </section>
+          )}
+
+          {(request.cargo_verification_status === "refund_due" || request.cargo_verification_status === "refund_processing") && adjustment && (
+            <section role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-4">
+              <h3 className="font-semibold text-emerald-950">Refund due</h3>
+              <p className="mt-1 text-sm text-emerald-900">
+                Your verified cargo charge is lower. An excess payment of {naira(Number(adjustment.refund_amount_kobo) / 100)} is {request.cargo_verification_status === "refund_processing" ? "being processed" : "awaiting refund processing"}.
+              </p>
+            </section>
+          )}
+
           {pendingPaystack && (
             <section role="status" className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4">
               <div>
@@ -185,7 +251,7 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
             </section>
           )}
 
-          {request.status === "QUOTE_ACCEPTED" && !pendingPaystack && (
+          {request.status === "QUOTE_ACCEPTED" && request.cargo_verification_status === "awaiting_payment" && !pendingPaystack && !pendingBankTransfer && (
             <Link
               href={`/dashboard/pay/${request.id}`}
               className="block rounded-md bg-amber-500 p-3 text-center font-semibold text-slate-950 transition hover:bg-amber-400"
