@@ -317,3 +317,145 @@ export async function submitBankTransfer(form: FormData) {
 
   redirect("/dashboard?message=Bank transfer receipt submitted for verification");
 }
+
+
+export async function startWeightAdjustmentPayment(form: FormData) {
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user?.email) redirect("/login");
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!canAccessCustomerWorkspace(profile?.role)) redirect("/ops?message=Use a customer account for payments.");
+
+  const adjustmentId = idSchema.safeParse(form.get("id"));
+  if (!adjustmentId.success) redirect("/dashboard?message=Invalid weight adjustment reference");
+
+  const appUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL;
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!appUrl || !secret) redirect("/dashboard?message=Payment service is not configured");
+
+  const db = supabaseAdmin();
+  const requestedReference = `SG-ADJ-${crypto.randomUUID()}`;
+  const { data: reservation, error: reserveError } = await db.rpc("reserve_weight_adjustment_payment", {
+    p_adjustment: adjustmentId.data,
+    p_user: user.id,
+    p_reference: requestedReference,
+  });
+
+  const payment = Array.isArray(reservation) ? reservation[0] : reservation;
+  if (reserveError || !payment) {
+    console.error("Could not reserve weight adjustment payment:", reserveError?.message);
+    redirect("/dashboard?message=" + encodeURIComponent(reserveError?.message ?? "Could not start adjustment payment"));
+  }
+  if (payment.authorization_url) redirect(payment.authorization_url);
+  if (payment.reference !== requestedReference) {
+    redirect("/dashboard?message=An adjustment payment is already being checked. Please refresh shortly.");
+  }
+
+  let response: Response;
+  try {
+    const callbackUrl = new URL("/dashboard", appUrl);
+    callbackUrl.searchParams.set("message", "You have returned from Paystack. Check your dashboard for the adjustment payment status.");
+    response = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: user.email,
+        amount: payment.amount_kobo,
+        currency: "NGN",
+        reference: payment.reference,
+        callback_url: callbackUrl.toString(),
+        metadata: { payment_purpose: "weight_adjustment", adjustment_reference: adjustmentId.data },
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    console.error("Weight adjustment payment initialisation outcome is unknown:", error);
+    redirect("/dashboard?message=We could not confirm whether Paystack received the adjustment request. Check your dashboard before retrying.");
+  }
+
+  let body: { status?: boolean; message?: string; data?: { authorization_url?: string } };
+  try { body = await response.json(); } catch { body = {}; }
+  const checkoutUrl = body.data?.authorization_url;
+  let validCheckout = false;
+  try {
+    const url = new URL(checkoutUrl ?? "");
+    validCheckout = url.protocol === "https:" && url.hostname === "checkout.paystack.com";
+  } catch { validCheckout = false; }
+
+  if (!response.ok || !body.status || !validCheckout) {
+    console.error("Paystack adjustment initialisation failed:", body.message ?? response.statusText);
+    await db.from("payments").update({ status: "rejected" })
+      .eq("gateway_reference", payment.reference).eq("status", "pending");
+    redirect("/dashboard?message=Could not start the adjustment payment. Please try again.");
+  }
+
+  const { error: updateError } = await db.from("payments").update({ authorization_url: checkoutUrl })
+    .eq("gateway_reference", payment.reference).eq("status", "pending");
+  if (updateError) console.error("Could not save adjustment checkout URL:", updateError.message);
+  redirect(checkoutUrl!);
+}
+
+export async function submitWeightAdjustmentBankTransfer(form: FormData) {
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!canAccessCustomerWorkspace(profile?.role)) redirect("/ops?message=Use a customer account for bank transfers.");
+
+  if (!process.env.BANK_TRANSFER_BANK_NAME || !process.env.BANK_TRANSFER_ACCOUNT_NAME || !process.env.BANK_TRANSFER_ACCOUNT_NUMBER) {
+    redirect("/dashboard?message=Bank transfer is not configured. Please use Paystack.");
+  }
+
+  const adjustmentId = idSchema.safeParse(form.get("id"));
+  const receipt = form.get("receipt");
+  if (!adjustmentId.success || !(receipt instanceof File) || !validReceipt(receipt)) {
+    redirect("/dashboard?message=Choose a PDF, JPG or PNG receipt under 5 MB");
+  }
+
+  const { data: adjustment } = await supabaseAdmin().from("weight_adjustments")
+    .select("id, rfq_id")
+    .eq("id", adjustmentId.data)
+    .eq("status", "balance_due")
+    .single();
+  if (!adjustment) redirect("/dashboard?message=This weight adjustment is no longer awaiting payment.");
+
+  const { data: ownedRfq } = await supabase.from("rfqs")
+    .select("id")
+    .eq("id", adjustment.rfq_id)
+    .eq("shipper_id", user.id)
+    .single();
+  if (!ownedRfq) redirect("/dashboard?message=You are not authorised to submit this adjustment payment.");
+
+  const bytes = Buffer.from(await receipt.arrayBuffer());
+  const isPdf = bytes.subarray(0, 5).toString() === "%PDF-";
+  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const isPng = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (!(isPdf || isJpeg || isPng)) redirect("/dashboard?message=The selected file does not match its file type");
+
+  const extension = isPdf ? "pdf" : isPng ? "png" : "jpg";
+  const mimeType = isPdf ? "application/pdf" : isPng ? "image/png" : "image/jpeg";
+  const path = `${user.id}/${adjustment.rfq_id}/${crypto.randomUUID()}.${extension}`;
+  const db = supabaseAdmin();
+  const { error: uploadError } = await db.storage.from("receipts").upload(path, bytes, {
+    contentType: mimeType,
+    upsert: false,
+  });
+  if (uploadError) {
+    console.error("Weight adjustment receipt upload failed:", uploadError.message);
+    redirect("/dashboard?message=Could not upload the receipt");
+  }
+
+  const { error } = await db.rpc("submit_weight_adjustment_transfer", {
+    p_adjustment: adjustment.id,
+    p_user: user.id,
+    p_path: path,
+  });
+  if (error) {
+    await db.storage.from("receipts").remove([path]);
+    console.error("Weight adjustment bank transfer submission failed:", error.message);
+    redirect("/dashboard?message=Could not submit the adjustment receipt. Please try again.");
+  }
+
+  redirect("/dashboard?message=Adjustment bank transfer receipt submitted for verification.");
+}
