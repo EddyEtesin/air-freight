@@ -4,17 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 
-type DbSession = { db: Awaited<ReturnType<typeof supabaseServer>> | null; error: string | null };
-
-const dbSession = async (): Promise<DbSession> => {
+const dbSession = async () => {
   const db = await supabaseServer();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return { db: null, error: "Your session has expired." };
+  if (!user) return null;
   const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).single();
-  if (!profile || !["pricing_desk","admin"].includes(profile.role)) {
-    return { db: null, error: "You do not have permission to manage legacy requests." };
-  }
-  return { db, error: null };
+  if (!profile || !["pricing_desk","admin"].includes(profile.role)) return null;
+  return db;
 };
 
 export async function createLegacyRequest(input: unknown) {
@@ -26,8 +22,8 @@ export async function createLegacyRequest(input: unknown) {
   });
   const parsed=schema.safeParse(input);
   if(!parsed.success)return {error:"Check the request details and cargo dimensions."};
-  const {db,error}=await dbSession();
-  if(error || !db)return {error:error ?? "Authorisation failed."};
+  const db=await dbSession();
+  if(!db)return {error:"Your session has expired or you do not have permission to manage legacy requests."};
   const v=parsed.data;
   if(v.origin_iata===v.destination_iata)return {error:"Origin and destination must differ."};
   const requestRef="LR-"+Date.now().toString(36).toUpperCase();
@@ -45,8 +41,8 @@ export async function createLegacyRequest(input: unknown) {
 export async function quoteLegacyRequest(id:string,amount:number) {
   const parsed=z.object({id:z.string().uuid(),amount:z.number().positive()}).safeParse({id,amount});
   if(!parsed.success)return {error:"Enter a valid quote amount."};
-  const {db,error}=await dbSession();
-  if(error)return {error};
+  const db=await dbSession();
+  if(!db)return {error:"Your session has expired or you do not have permission to manage legacy requests."};
   const {error:rpcError}=await db.rpc("quote_legacy_request",{p_request_id:id,p_quoted_amount_ngn:amount});
   if(rpcError)return {error:rpcError.message};
   revalidatePath("/ops/legacy");
@@ -55,8 +51,8 @@ export async function quoteLegacyRequest(id:string,amount:number) {
 
 export async function convertLegacyRequest(id:string) {
   if(!z.string().uuid().safeParse(id).success)return {error:"Invalid request."};
-  const {db,error}=await dbSession();
-  if(error)return {error};
+  const db=await dbSession();
+  if(!db)return {error:"Your session has expired or you do not have permission to manage legacy requests."};
   const {data,error:rpcError}=await db.rpc("convert_legacy_request_to_awb",{p_request_id:id});
   if(rpcError)return {error:rpcError.message};
   revalidatePath("/ops/legacy");
