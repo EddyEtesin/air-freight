@@ -166,7 +166,7 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
               <div key={card.id} className="space-y-2 rounded-lg border border-slate-200 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-semibold">{cardLabel(card)}</p>
-                  <span className={card.active ? "text-xs font-semibold text-emerald-700" : "text-xs text-slate-500"}>{card.active ? "Active" : "Inactive"}</span>
+                  <span className={card.active ? "text-xs font-semibold text-emerald-700" : "text-xs text-slate-500"}>{card.active ? (card.is_default ? "Active default" : "Active alternate") : "Inactive"}</span>
                 </div>
                 <p className="text-xs text-slate-500">VAT {card.vat_rate_percent}% · validity {card.quote_valid_hours} hours · effective {card.effective_from}{card.effective_to ? " to " + card.effective_to : ""}</p>
                 {(() => {
@@ -200,7 +200,9 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
                           </p>
                         ))}
                       </div>
-                      {card.is_default && <p className="pt-1 text-xs text-slate-500">This card is the default tariff for its route. Activating it will retire the previous active default for the same route.</p>}
+                      {card.is_default
+                        ? <p className="pt-1 text-xs text-slate-500">This card is the default tariff for its route. Activating it will retire the previous active default for the same route.</p>
+                        : <p className="pt-1 text-xs text-slate-500">This is an alternate card. Customer instant quotations use the active default card for the route.</p>}
                     </div>
                   );
                 })()}
