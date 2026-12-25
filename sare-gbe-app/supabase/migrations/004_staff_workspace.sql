@@ -488,7 +488,8 @@ begin
     where rc.origin_zone_id=v_zone_o and rc.destination_zone_id=v_zone_d and rc.is_active
       and rc.effective_from<=now() and (rc.effective_to is null or rc.effective_to>now())
     order by rc.effective_from desc limit 1;
-  if v_carrier is null then raise exception 'No active tariff and carrier are configured for this route'; end if;
+  -- A legacy request can become an AWB before a route tariff is configured.
+  -- Operations assigns a carrier with an active route rate before verification.
 
   loop
     v_awb:='AWB-'||r.origin_iata||'-'||lpad((floor(random()*10000))::int::text,4,'0');
@@ -498,12 +499,12 @@ begin
   insert into public.shipments(
     rfq_id,awb,origin_iata,destination_iata,carrier_id,
     declared_weight_kg,declared_length_cm,declared_width_cm,declared_height_cm,
-    declared_chargeable_weight_kg,cargo_status,payment_status,created_by
+    declared_chargeable_weight_kg,quoted_amount_ngn,cargo_status,payment_status,created_by
   ) values (
     null,v_awb,r.origin_iata,r.destination_iata,v_carrier,
     r.weight_kg,nullif(r.dimensions->>'length_cm','')::numeric,
     nullif(r.dimensions->>'width_cm','')::numeric,nullif(r.dimensions->>'height_cm','')::numeric,
-    r.weight_kg,'awaiting_verification','unpaid',auth.uid()
+    r.weight_kg,r.quoted_amount_ngn,'awaiting_verification','unpaid',auth.uid()
   ) returning id into v_shipment;
 
   update public.legacy_requests set status='converted',converted_shipment_id=v_shipment,updated_at=now() where id=r.id;
