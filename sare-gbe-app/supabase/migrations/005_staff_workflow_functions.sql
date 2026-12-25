@@ -66,6 +66,31 @@ end $$;
 revoke all on function public.create_surcharge(text,text,numeric,boolean,numeric,boolean,text) from public,anon;
 grant execute on function public.create_surcharge(text,text,numeric,boolean,numeric,boolean,text) to authenticated,service_role;
 
+create or replace function public.record_shipment_bank_transfer(
+  p_shipment_id uuid,p_transfer_ref text,p_amount_ngn numeric,p_receipt_path text
+)
+returns uuid language plpgsql security definer set search_path = '' as $
+declare v_transfer_id uuid; s public.shipments;
+begin
+  if not public.has_role('finance','admin') then raise exception 'Not authorised'; end if;
+  select * into s from public.shipments where id=p_shipment_id for update;
+  if not found then raise exception 'Shipment not found'; end if;
+  if s.payment_status='paid' then raise exception 'Shipment is already paid'; end if;
+  if p_amount_ngn<=0 or trim(p_transfer_ref)='' or trim(p_receipt_path)='' then raise exception 'Enter a valid transfer reference, amount and receipt'; end if;
+  if exists(select 1 from public.bank_transfers where shipment_id=s.id and status in ('pending_review','flagged')) then
+    raise exception 'A transfer is already awaiting review for this shipment';
+  end if;
+  insert into public.bank_transfers(
+    shipment_id,transfer_ref,waybill_id,amount_ngn,receipt_path,status,created_by
+  ) values(
+    s.id,upper(trim(p_transfer_ref)),s.awb,p_amount_ngn,p_receipt_path,'pending_review',auth.uid()
+  ) returning id into v_transfer_id;
+  update public.shipments set payment_status='pending',updated_at=now() where id=s.id;
+  return v_transfer_id;
+end $;
+revoke all on function public.record_shipment_bank_transfer(uuid,text,numeric,text) from public,anon;
+grant execute on function public.record_shipment_bank_transfer(uuid,text,numeric,text) to authenticated,service_role;
+
 create or replace function public.flag_bank_transfer(p_transfer_id uuid,p_note text default null)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
