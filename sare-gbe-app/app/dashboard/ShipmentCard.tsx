@@ -70,7 +70,9 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
   const latestPayment = [...(request.payments ?? [])].sort((a, b) =>
     b.created_at.localeCompare(a.created_at),
   )[0];
-  const adjustment = request.weight_adjustments?.[0];
+  const adjustment = Array.isArray(request.weight_adjustments)
+    ? request.weight_adjustments[0]
+    : request.weight_adjustments;
 
   const pendingPaystack =
     request.status === "QUOTE_ACCEPTED"
