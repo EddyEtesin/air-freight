@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
 import TransfersManager from "./transfers-manager";
 
 async function TransfersContent(){
+  await io();
   const db=await supabaseServer();
   const [{data,error},{data:shipmentRows}] = await Promise.all([
     db.from("bank_transfers")
