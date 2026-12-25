@@ -40,3 +40,51 @@ export async function startPayment(form: FormData) {
   }
   redirect(body.data.authorization_url);
 }
+
+export async function submitBankTransfer(form: FormData) {
+  const { data: { user } } = await (await supabaseServer()).auth.getUser();
+  if (!user) redirect("/login");
+
+  const id = z.string().uuid().parse(form.get("id"));
+  const receipt = form.get("receipt");
+  if (!(receipt instanceof File) || receipt.size === 0) {
+    redirect("/dashboard?message=Choose a receipt file to upload");
+  }
+  const allowed = ["application/pdf", "image/jpeg", "image/png"];
+  if (!allowed.includes(receipt.type) || receipt.size > 8 * 1024 * 1024) {
+    redirect("/dashboard?message=Receipt must be a PDF, JPG or PNG under 8 MB");
+  }
+
+  const db = supabaseAdmin();
+  const { data: rfq } = await db.from("rfqs").select("id")
+    .eq("id", id).eq("shipper_id", user.id).eq("status", "QUOTE_ACCEPTED").single();
+  const { data: quote } = await db.from("quotes").select("id,valid_until")
+    .eq("rfq_id", id).order("created_at", { ascending: false }).limit(1).single();
+  if (!rfq || !quote || new Date(quote.valid_until) < new Date()) {
+    redirect("/dashboard?message=This quote cannot be paid. It may have expired");
+  }
+
+  const extension = receipt.type === "application/pdf" ? "pdf" : receipt.type === "image/png" ? "png" : "jpg";
+  const path = user.id + "/" + id + "/" + crypto.randomUUID() + "." + extension;
+  const { error: uploadError } = await db.storage.from("payment-receipts").upload(path, receipt, {
+    contentType: receipt.type,
+    upsert: false,
+  });
+  if (uploadError) {
+    console.error(uploadError.message);
+    redirect("/dashboard?message=Could not upload the receipt. Please try again");
+  }
+
+  const { error } = await db.rpc("submit_transfer", {
+    p_rfq: id,
+    p_user: user.id,
+    p_path: path,
+  });
+  if (error) {
+    await db.storage.from("payment-receipts").remove([path]);
+    console.error(error.message);
+    redirect("/dashboard?message=Could not submit the transfer for review");
+  }
+
+  redirect("/dashboard?message=Bank transfer receipt submitted for review");
+}
