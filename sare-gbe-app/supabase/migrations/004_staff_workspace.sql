@@ -599,7 +599,7 @@ begin
     select s.rfq_id,'RECEIVED_TERMINAL' from public.shipments s
     where s.id=i.shipment_id and s.rfq_id is not null;
   end if;
-end $;
+end $$;
 revoke all on function public.settle_adjustment_invoice(uuid) from public,anon;
 grant execute on function public.settle_adjustment_invoice(uuid) to authenticated,service_role;
 
@@ -650,7 +650,7 @@ begin
       insert into public.shipment_milestones(rfq_id,status) values(s.rfq_id,'SCREENED_MANIFESTED');
     end if;
   end if;
-end $;
+end $$;
 revoke all on function public.assign_shipment_to_manifest(uuid,uuid) from public,anon;
 grant execute on function public.assign_shipment_to_manifest(uuid,uuid) to authenticated,service_role;
 
@@ -750,12 +750,12 @@ do $$ begin create policy staff_read on public.weight_brackets for select to aut
 do $$ begin create policy staff_read on public.surcharges for select to authenticated using (public.has_role('pricing_desk','finance','admin')); exception when duplicate_object then null; end $$;
 do $$ begin create policy staff_read on public.rate_card_surcharges for select to authenticated using (public.has_role('pricing_desk','finance','admin')); exception when duplicate_object then null; end $$;
 do $$ begin create policy staff_read on public.bank_transfers for select to authenticated using (public.has_role('pricing_desk','ops_agent','finance','admin')); exception when duplicate_object then null; end $$;
-do $$ begin begin create policy staff_read on public.flight_manifests for select to authenticated using (public.has_role('ops_agent','admin')); exception when duplicate_object then null; end $$;
+do $ begin create policy staff_read on public.flight_manifests for select to authenticated using (public.has_role('ops_agent','admin')); exception when duplicate_object then null; end $$;
 do $$ begin create policy staff_read on public.manifest_items for select to authenticated using (public.has_role('ops_agent','admin')); exception when duplicate_object then null; end $$;
 do $$ begin create policy staff_read on public.legacy_requests for select to authenticated using (public.has_role('pricing_desk','admin')); exception when duplicate_object then null; end $$;
 do $$ begin create policy staff_read on public.shipment_adjustment_invoices for select to authenticated using (public.has_role('ops_agent','finance','admin')); exception when duplicate_object then null; end $$;
 do $$ begin create policy ops_shipment_read on public.shipments for select to authenticated using (public.has_role('pricing_desk','ops_agent','finance','admin')); exception when duplicate_object then null; end $$;
-do $$ begin begin create policy staff_payments_read on public.payments for select to authenticated using (public.has_role('pricing_desk','ops_agent','finance','admin')); exception when duplicate_object then null; end $$;
+do $ begin create policy staff_payments_read on public.payments for select to authenticated using (public.has_role('pricing_desk','ops_agent','finance','admin')); exception when duplicate_object then null; end $$;
 
 insert into storage.buckets(id,name,public)
 values('payment-receipts','payment-receipts',false)
