@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, X, FileImage, FileText, ExternalLink, CheckCircle2, Flag, Clock3 } from "lucide-react";
+import { Search, X, FileImage, ExternalLink, Clock3 } from "lucide-react";
 import { review } from "./actions";
 
 type PaymentRow = {
