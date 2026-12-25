@@ -204,6 +204,15 @@ declare
   v_breakdown jsonb := '{}'::jsonb;
   v_label text;
 begin
+  if p_items is not null then
+    if jsonb_typeof(p_items) <> 'array' then
+      raise exception 'Cargo items must be supplied as an array.';
+    end if;
+    if jsonb_array_length(p_items) < 1 or jsonb_array_length(p_items) > 20 then
+      raise exception 'Enter between one and twenty cargo entries.';
+    end if;
+  end if;
+
   if p_origin_iata is null or p_destination_iata is null
      or p_origin_iata = p_destination_iata
      or p_actual_weight_kg is null or p_actual_weight_kg <= 0
@@ -213,11 +222,6 @@ begin
        or p_width_cm is null or p_width_cm <= 0
        or p_height_cm is null or p_height_cm <= 0
        or p_pieces is null or p_pieces < 1
-     ))
-     or (p_items is not null and (
-       jsonb_typeof(p_items) <> 'array'
-       or jsonb_array_length(p_items) < 1
-       or jsonb_array_length(p_items) > 20
      ))
      or coalesce(p_declared_value_ngn, 0) < 0 then
     raise exception 'Enter valid route, cargo dimensions, weight and carrier details.';
@@ -264,10 +268,66 @@ begin
   end if;
 
   if p_items is not null then
+    -- Validate numeric text before casting. This keeps malformed JSON values
+    -- from raising low-level cast errors and produces a useful staff message.
     if exists (
       select 1
       from jsonb_array_elements(p_items) as cargo(value)
-      where coalesce(cargo.value ->> 'pcs','') !~ '^[0-9]+
+      where coalesce(cargo.value ->> 'pcs','') !~ '^[0-9]+$'
+         or coalesce(cargo.value ->> 'l','') !~ '^[0-9]+([.][0-9]+)?$'
+         or coalesce(cargo.value ->> 'w','') !~ '^[0-9]+([.][0-9]+)?$'
+         or coalesce(cargo.value ->> 'h','') !~ '^[0-9]+([.][0-9]+)?$'
+         or coalesce(cargo.value ->> 'kg','') !~ '^[0-9]+([.][0-9]+)?$'
+    ) then
+      raise exception 'One or more cargo entries have invalid numeric values.';
+    end if;
+
+    if exists (
+      select 1
+      from jsonb_array_elements(p_items) as cargo(value)
+      where (cargo.value ->> 'pcs')::numeric < 1
+         or (cargo.value ->> 'pcs')::numeric > 1000
+         or (cargo.value ->> 'l')::numeric <= 0
+         or (cargo.value ->> 'l')::numeric > 10000
+         or (cargo.value ->> 'w')::numeric <= 0
+         or (cargo.value ->> 'w')::numeric > 10000
+         or (cargo.value ->> 'h')::numeric <= 0
+         or (cargo.value ->> 'h')::numeric > 10000
+         or (cargo.value ->> 'kg')::numeric <= 0
+         or (cargo.value ->> 'kg')::numeric > 10000
+    ) then
+      raise exception 'One or more cargo entries have out-of-range pieces, dimensions or actual weight.';
+    end if;
+
+    select
+      round(sum((cargo.value ->> 'kg')::numeric),3),
+      round(sum(
+        (cargo.value ->> 'pcs')::numeric
+        * (cargo.value ->> 'l')::numeric
+        * (cargo.value ->> 'w')::numeric
+        * (cargo.value ->> 'h')::numeric
+      ) / v_carrier.volumetric_divisor,3)
+    into v_item_actual, v_item_volumetric
+    from jsonb_array_elements(p_items) as cargo(value);
+
+    if abs(v_item_actual - p_actual_weight_kg) > 0.001 then
+      raise exception 'The actual weight does not match the total of the cargo entries.';
+    end if;
+
+    v_actual := v_item_actual;
+    v_volumetric := v_item_volumetric;
+  else
+    v_actual := round(p_actual_weight_kg,3);
+    v_volumetric := round(
+      (p_length_cm * p_width_cm * p_height_cm * p_pieces) / v_carrier.volumetric_divisor,
+      3
+    );
+  end if;
+
+  v_chargeable := ceil(
+    (greatest(v_actual, v_volumetric, v_carrier.minimum_billable_kg)
+      - 0.0000000001) / v_carrier.rounding_increment_kg
+  ) * v_carrier.rounding_increment_kg;
   v_chargeable := round(v_chargeable, 3);
 
   select * into v_bracket
