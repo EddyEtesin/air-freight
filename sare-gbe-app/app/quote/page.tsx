@@ -215,10 +215,11 @@ export default function Quote() {
             <p className="mt-1 font-mono text-xs text-slate-500">{result.reference}</p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3 text-center">
+          <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-center sm:grid-cols-4">
             <div><p className="text-xs text-slate-500">Actual</p><p className="mt-1 font-semibold tabular-nums">{result.actualKg.toFixed(2)} kg</p></div>
             <div><p className="text-xs text-slate-500">Volumetric</p><p className="mt-1 font-semibold tabular-nums">{result.volumetricKg.toFixed(2)} kg</p></div>
             <div><p className="text-xs text-slate-500">Chargeable</p><p className="mt-1 font-semibold tabular-nums">{result.chargeableKg.toFixed(2)} kg</p></div>
+            <div><p className="text-xs text-slate-500">Weight tier</p><p className="mt-1 font-semibold">{result.weightBracketName}</p></div>
           </div>
 
           <div className="space-y-2">
