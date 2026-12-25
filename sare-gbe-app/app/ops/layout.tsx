@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { io } from "next/cache";
 import StaffWorkspaceShell from "@/components/StaffWorkspaceShell";
 import OpsRealtimeSync from "@/components/OpsRealtimeSync";
 import { supabaseServer } from "@/lib/supabase";
 
 async function OperationsWorkspace({children}:{children:React.ReactNode}){
+  await io();
   const db=await supabaseServer();
   const {data:{user}}=await db.auth.getUser();
   const {data:profile}=user?await db.from("profiles").select("role").eq("id",user.id).single():{data:null};
