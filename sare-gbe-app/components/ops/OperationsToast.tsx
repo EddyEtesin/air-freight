@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, X } from "lucide-react";
 
@@ -8,25 +8,24 @@ export default function OperationsToast() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryString = searchParams.toString();
   const message = searchParams.get("message");
-  const [visibleMessage, setVisibleMessage] = useState<string | null>(null);
+
+  function dismiss() {
+    const params = new URLSearchParams(queryString);
+    params.delete("message");
+    const query = params.toString();
+    router.replace(query ? pathname + "?" + query : pathname, { scroll: false });
+  }
 
   useEffect(() => {
     if (!message) return;
 
-    setVisibleMessage(message);
-    const timer = window.setTimeout(() => {
-      setVisibleMessage(null);
-      const params = new URLSearchParams(searchParams.toString());
-      params.delete("message");
-      const query = params.toString();
-      router.replace(query ? pathname + "?" + query : pathname, { scroll: false });
-    }, 4800);
-
+    const timer = window.setTimeout(dismiss, 4800);
     return () => window.clearTimeout(timer);
-  }, [message, pathname, router, searchParams]);
+  }, [message, pathname, queryString]);
 
-  if (!visibleMessage) return null;
+  if (!message) return null;
 
   return (
     <div
@@ -35,11 +34,11 @@ export default function OperationsToast() {
       className="fixed bottom-5 right-5 z-[100] flex max-w-[min(92vw,26rem)] items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800 shadow-xl"
     >
       <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-600" size={18} aria-hidden="true" />
-      <p className="min-w-0 flex-1 leading-5">{visibleMessage}</p>
+      <p className="min-w-0 flex-1 leading-5">{message}</p>
       <button
         type="button"
         aria-label="Dismiss notification"
-        onClick={() => setVisibleMessage(null)}
+        onClick={dismiss}
         className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
       >
         <X size={16} aria-hidden="true" />
