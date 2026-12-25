@@ -50,6 +50,21 @@ create trigger audit_legacy_requests
 after insert or update or delete on public.legacy_requests
 for each row execute function public.capture_row_audit();
 
+-- Adjustment invoice transfers use the same private receipt bucket and finance
+-- review queue as ordinary shipment transfers.
+alter table public.bank_transfers
+  add column if not exists adjustment_invoice_id uuid
+    references public.shipment_adjustment_invoices(id);
+
+create index if not exists bank_transfers_adjustment_invoice_idx
+  on public.bank_transfers(adjustment_invoice_id)
+  where adjustment_invoice_id is not null;
+
+create unique index if not exists one_open_adjustment_transfer_per_invoice
+  on public.bank_transfers(adjustment_invoice_id)
+  where adjustment_invoice_id is not null
+    and status in ('pending_review','flagged');
+
 -- Views must execute with the querying user's privileges so the underlying
 -- table RLS policies are respected for authenticated staff.
 create or replace view public.dashboard_kpis_today
@@ -116,21 +131,6 @@ select activity_date,origin_iata,destination_iata,
 from combined
 group by activity_date,origin_iata,destination_iata;
 grant select on public.dashboard_route_activity_7d to authenticated;
-
--- Adjustment invoice transfers use the same private receipt bucket and finance
--- review queue as ordinary shipment transfers.
-alter table public.bank_transfers
-  add column if not exists adjustment_invoice_id uuid
-    references public.shipment_adjustment_invoices(id);
-
-create index if not exists bank_transfers_adjustment_invoice_idx
-  on public.bank_transfers(adjustment_invoice_id)
-  where adjustment_invoice_id is not null;
-
-create unique index if not exists one_open_adjustment_transfer_per_invoice
-  on public.bank_transfers(adjustment_invoice_id)
-  where adjustment_invoice_id is not null
-    and status in ('pending_review','flagged');
 
 create or replace function public.record_adjustment_invoice_transfer(
   p_invoice_id uuid,
