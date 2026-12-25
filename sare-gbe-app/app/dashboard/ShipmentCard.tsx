@@ -251,7 +251,7 @@ export default function ShipmentCard({ request }: { request: ShipmentRequest }) 
             </section>
           )}
 
-          {request.status === "QUOTE_ACCEPTED" && request.cargo_verification_status === "awaiting_payment" && !pendingPaystack && !pendingBankTransfer && (
+          {request.status === "QUOTE_ACCEPTED" && (!request.requires_weight_verification || request.cargo_verification_status === "awaiting_payment") && !pendingPaystack && !pendingBankTransfer && (
             <Link
               href={`/dashboard/pay/${request.id}`}
               className="block rounded-md bg-amber-500 p-3 text-center font-semibold text-slate-950 transition hover:bg-amber-400"
