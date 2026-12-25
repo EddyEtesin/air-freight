@@ -4,11 +4,9 @@ import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
 import { completeManualRefund, review } from "./actions";
 
-type Params = Promise<{ message?: string }>;
 
-async function Queue({ searchParams }: { searchParams: Params }) {
+async function Queue() {
   await connection();
-  const { message } = await searchParams;
   const supabase = await supabaseServer();
 
   const [paymentsResult, refundsResult] = await Promise.all([
@@ -39,7 +37,6 @@ async function Queue({ searchParams }: { searchParams: Params }) {
         <h1 className="text-2xl font-bold">Finance and payment review</h1>
         <p className="mt-1 text-sm text-slate-600">Verify submitted bank transfers and review cargo weight refunds.</p>
       </div>
-      {message && <p role="status" className="rounded-md bg-amber-50 p-3 text-sm">{message}</p>}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Bank transfers to verify</h2>
@@ -106,6 +103,6 @@ async function Queue({ searchParams }: { searchParams: Params }) {
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Params }) {
-  return <Suspense fallback={<p>Loading finance queue...</p>}><Queue searchParams={searchParams}/></Suspense>;
+export default function Page() {
+  return <Suspense fallback={<p>Loading finance queue...</p>}><Queue /></Suspense>;
 }
