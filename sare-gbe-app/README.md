@@ -50,7 +50,7 @@ Apply the SQL migrations in order from the project root:
 6. `supabase/migrations/006_customer_request_archiving.sql`
 7. `supabase/migrations/007_archive_role_guard.sql`\n8. `supabase/migrations/008_air_freight_tariffs.sql`
 
-Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Migration 006 adds customer request archiving, blocks removal while payments are pending or confirmed, hides archived requests from the pricing queue, and adds database-side role and archive checks to quote creation and payment reservation. Migration 007 tightens the archive RPC so only authenticated `shipper` accounts can archive requests. Existing projects that have applied migration 006 should apply migration 007 next. Migration 008 adds carrier-specific volumetric divisors, hub-to-zone assignments, default route rate cards, weight brackets, configurable surcharges and the database function used to save an instant quotation.
+Migration 004 configures private receipt and proof-of-delivery buckets, payment reservation and confirmation functions, bank-transfer rejection, and shipment milestone updates. Migration 005 replaces the payment confirmation function with a corrected version that avoids a PL/pgSQL column/variable name collision and preserves idempotent AWB generation. Migration 006 adds customer request archiving, blocks removal while payments are pending or confirmed, hides archived requests from the pricing queue, and adds database-side role and archive checks to quote creation and payment reservation. Migration 007 tightens the archive RPC so only authenticated `shipper` accounts can archive requests. Existing projects that have applied migration 006 should apply migration 007 next. Migration 008 adds carrier-specific volumetric divisors, hub-to-zone assignments, default route rate cards, weight brackets, configurable surcharges and the database function used to save an instant quotation. Migration 009 adds physical cargo verification, balance collection, Paystack and bank-transfer refund tracking, and delays AWB issuance for instant quotations until the verified amount is settled.
 
 Configure Supabase Auth URL settings:
 
@@ -94,7 +94,7 @@ Configure the Paystack webhook URL as:
 
 `https://your-domain.example/api/webhooks/paystack`
 
-Subscribe to both `charge.success` and `charge.failed`. The successful-charge handler verifies the reference, amount, NGN currency and payment timestamp before confirming the database payment and issuing an AWB. A signed failed-charge event releases only a still-pending Paystack attempt so the customer can retry. Duplicate success notifications are safe because database confirmation is idempotent.
+Subscribe to `charge.success`, `charge.failed`, `refund.pending`, `refund.processing`, `refund.processed`, `refund.failed` and `refund.needs-attention`. The successful-charge handler verifies the reference, amount, NGN currency and payment timestamp before confirming the database payment. For new instant quotations, this confirms the initial payment and moves the request into airport cargo verification. The AWB is not issued until the verified amount is settled. Legacy manually priced RFQs retain their previous payment behaviour. A signed failed-charge event releases only a still-pending Paystack attempt so the customer can retry. Refund lifecycle events update partial-refund status, and an AWB is issued only after a refund is reported as processed. Duplicate notifications are safe because database confirmation is idempotent.
 
 ### Webhook signature setup
 
@@ -109,11 +109,11 @@ For local development, use a temporary HTTPS tunnel such as ngrok and set the Pa
 
 ## Air-freight tariff setup and instant quotations
 
-After applying migration 008, sign in to the staff workspace with a `pricing_desk` or `admin` account and open **Tariff manager**. Configure the pricing zones, assign airport hubs to zones, add the air carrier with its volumetric divisor and weight-rounding rules, create a rate card for each origin/destination zone pair, add non-overlapping weight brackets, and add required documentation and airport-handling charges. Add any optional pickup, delivery, insurance or special-cargo surcharges that apply. Only activate a rate card after it has active brackets and the required charges. Customers receive an instant quote only when an active default rate card covers the route and their chargeable weight.
+After applying migrations 008 and 009, sign in to the staff workspace with a `pricing_desk` or `admin` account and open **Tariff manager**. Configure the pricing zones, assign airport hubs to zones, add the air carrier with its volumetric divisor and weight-rounding rules, create a rate card for each origin/destination zone pair, add non-overlapping weight brackets, and add required documentation and airport-handling charges. Add any optional pickup, delivery, insurance or special-cargo surcharges that apply. Only activate a rate card after it has active brackets and the required charges. Customers receive an instant quote only when an active default rate card covers the route and their chargeable weight.
 
 The quote calculator uses the greater of actual and volumetric weight, applies the selected carrier's divisor (5,000 or 6,000), minimum billable weight and rounding increment, then prices the shipment using the matching weight bracket. The quote and pricing snapshot are saved with the request. No tariff values are seeded, so the system will not invent prices for routes that have not been configured.
 
-Customers must acknowledge the weight and dimension verification policy before requesting a quote. The acceptance timestamp and policy version are recorded with the RFQ. The current milestone implements estimated instant quotations and the tariff manager. Final physical-weight verification, balance collection and refund processing must be completed before this workflow is used for live shipments. Until that follow-on milestone is deployed and tested, the existing payment confirmation flow still books a shipment after payment verification.
+Customers must acknowledge the weight and dimension verification policy before requesting a quote. The acceptance timestamp and policy version are recorded with the RFQ. Migration 009 adds the airport intake workflow. Ops staff record the verified dimensions and weight, and the system recalculates the final charge using the original quotation's saved tariff snapshot. A positive difference is collected as a separate payment. A lower final charge triggers a partial Paystack refund or a Finance-managed bank-transfer refund. For instant quotations, the AWB is created only after the final amount is settled. Paystack refund webhooks update the refund status. Do not use live payments until migrations 008 and 009 have been applied and the complete success, balance and refund paths have been tested in the configured Paystack environment.
 
 ## Customer request archiving
 
@@ -143,7 +143,7 @@ npm test
 npm run build
 ```
 
-Tests cover chargeable-weight calculation, Paystack webhook signature verification, Paystack transaction verification responses, and customer/staff workspace access rules. The application still needs environment-backed integration tests for Supabase Auth, Storage, database RPCs and Paystack webhook delivery.
+Tests cover air-freight chargeable-weight calculation, tariff brackets, surcharges and VAT, Paystack webhook signature verification, Paystack transaction verification responses, and customer/staff workspace access rules. The application still needs environment-backed integration tests for Supabase Auth, Storage, database RPCs and Paystack webhook delivery.
 
 ## Pricing policy
 
