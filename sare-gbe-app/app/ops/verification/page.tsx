@@ -13,7 +13,7 @@ async function VerificationQueue({ searchParams }: { searchParams: Params }) {
   const { message } = await searchParams;
   const supabase = await supabaseServer();
   const { data, error } = await supabase.from("rfqs")
-    .select("id, origin, destination, contact_email, contact_phone, chargeable_kg, estimated_actual_kg, estimated_volumetric_kg, details, quotes(total_kobo), payments(method,status)")
+    .select("id, origin, destination, contact_email, contact_phone, chargeable_kg, estimated_actual_kg, estimated_volumetric_kg, details, payments(method,status)")
     .eq("requires_weight_verification", true)
     .eq("cargo_verification_status", "awaiting_intake")
     .eq("status", "QUOTE_ACCEPTED")
@@ -41,7 +41,6 @@ async function VerificationQueue({ searchParams }: { searchParams: Params }) {
       {data?.map((rfq) => {
         const details = rfq.details as { items?: CargoItem[] };
         const items = Array.isArray(details.items) ? details.items : [];
-        const quote = Array.isArray(rfq.quotes) ? rfq.quotes[0] : rfq.quotes;
         const initialPayment = Array.isArray(rfq.payments)
           ? rfq.payments.find((payment) => payment.status === "confirmed")
           : null;
