@@ -811,8 +811,11 @@ begin
       raise exception 'cargo is not awaiting initial payment';
     end if;
 
+    -- Restore QUOTE_ACCEPTED after a bank-transfer review changed it to
+    -- PAYMENT_VERIFYING. Cargo verification operates on accepted quotations.
     update public.rfqs
-    set cargo_verification_status = 'awaiting_intake'
+    set status = 'QUOTE_ACCEPTED',
+        cargo_verification_status = 'awaiting_intake'
     where id = v_payment.rfq_id;
 
     insert into public.audit_logs (actor_id, action, entity_id, metadata)
