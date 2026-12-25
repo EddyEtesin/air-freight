@@ -4,7 +4,7 @@ import { useState,useTransition,type FormEvent } from "react";
 import { AlertTriangle,CheckCircle2,ClipboardCheck,Scale } from "lucide-react";
 import { assignCarrier,recordAdjustmentInvoiceTransfer,settleAdjustmentInvoice,verifyCargo } from "./actions";
 
-type Invoice={id:string;invoice_number:string;amount_ngn:number;status:"pending"|"paid"|"void"};
+type Invoice={id:string;invoice_number:string;amount_ngn:number;status:"pending"|"paid"|"void";bank_transfers?:{id:string;status:string;transfer_ref:string}[]};
 type Shipment={id:string;awb:string;origin_iata:string|null;destination_iata:string|null;carrier_id:string|null;declared_weight_kg:number|null;declared_length_cm:number|null;declared_width_cm:number|null;declared_height_cm:number|null;declared_chargeable_weight_kg:number|null;verified_weight_kg:number|null;verified_length_cm:number|null;verified_width_cm:number|null;verified_height_cm:number|null;verified_chargeable_weight_kg:number|null;cargo_status:string;payment_status:string;adjustment_amount_ngn:number;shipment_adjustment_invoices:Invoice[];carriers:{name:string;code:string}|null};
 type CarrierOption={id:string;name:string;code:string};
 type Props={shipments:Shipment[];carriers:CarrierOption[];canSettle:boolean;canVerify:boolean;loadError?:string};
@@ -49,6 +49,7 @@ export default function CargoVerificationManager({shipments,carriers,canSettle,c
     });
   }
   const pendingInvoice=selected?.shipment_adjustment_invoices?.find(i=>i.status==="pending");
+  const openAdjustmentTransfer=pendingInvoice?.bank_transfers?.find(t=>t.status==="pending_review"||t.status==="flagged");
   const chargeableDelta=selected?.verified_chargeable_weight_kg&&selected.declared_chargeable_weight_kg?Number(selected.verified_chargeable_weight_kg)-Number(selected.declared_chargeable_weight_kg):0;
   return <div className="space-y-6">
     <div><p className="text-xs font-semibold uppercase tracking-[.14em] text-slate-400">Terminal intake</p><h1 className="mt-2 text-2xl font-bold tracking-tight">Cargo verification</h1><p className="mt-1 text-sm text-slate-500">Record actual scale weight and dimensions before cargo can enter dispatch.</p></div>
@@ -64,7 +65,7 @@ export default function CargoVerificationManager({shipments,carriers,canSettle,c
           <div className="flex items-center gap-2 text-sm font-bold text-amber-900"><AlertTriangle size={17}/> Adjustment invoice outstanding</div>
           <p className="mt-2 text-xs text-amber-800">Chargeable weight increased by {Math.max(0,chargeableDelta).toFixed(2)} kg. An additional {money(Number(pendingInvoice.amount_ngn))} is required before dispatch.</p>
           <div className="mt-3"><p className="font-mono text-xs font-semibold text-amber-900">{pendingInvoice.invoice_number}</p><p className="mt-1 font-mono text-lg font-bold text-amber-950">{money(Number(pendingInvoice.amount_ngn))}</p></div>
-          {canSettle&&Number(pendingInvoice.amount_ngn)>0&&<form onSubmit={e=>submitAdjustmentPayment(e,pendingInvoice.id,Number(pendingInvoice.amount_ngn))} className="mt-4 space-y-3 rounded-lg border border-amber-200 bg-white p-3">
+          {canSettle&&Number(pendingInvoice.amount_ngn)>0&&!openAdjustmentTransfer&&<form onSubmit={e=>submitAdjustmentPayment(e,pendingInvoice.id,Number(pendingInvoice.amount_ngn))} className="mt-4 space-y-3 rounded-lg border border-amber-200 bg-white p-3">
             <p className="text-xs font-semibold text-slate-700">Submit adjustment payment evidence</p>
             <label className="block text-xs font-semibold text-slate-600">Bank transfer reference<input required name="transfer_ref" maxLength={80} className={control} placeholder="BANK-REF-001"/></label>
             <input type="hidden" name="amount_ngn" value={pendingInvoice.amount_ngn}/>
@@ -72,6 +73,7 @@ export default function CargoVerificationManager({shipments,carriers,canSettle,c
             <p className="text-[10px] text-slate-500">PDF, JPG or PNG, maximum 8 MB. The amount must match the invoice. Cargo is released only after the transfer is approved in Bank Transfers.</p>
             <button disabled={busy} className="w-full rounded-lg bg-[#0B132B] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{busy?"Submitting receipt...":"Submit receipt for finance review"}</button>
           </form>}
+          {openAdjustmentTransfer&&<p className="mt-3 rounded-lg bg-white p-3 text-xs text-amber-800">Receipt {openAdjustmentTransfer.transfer_ref} has been submitted and is awaiting finance review in Bank Transfers.</p>}
           {canSettle&&Number(pendingInvoice.amount_ngn)===0&&<button disabled={busy} onClick={()=>settle(pendingInvoice.id)} className="mt-4 rounded-lg bg-[#0B132B] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Close zero-value adjustment</button>}
           {!canSettle&&<p className="mt-3 text-[11px] text-amber-800">Finance must record and approve the adjustment payment before this shipment can be dispatched.</p>}
         </div>}
