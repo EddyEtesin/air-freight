@@ -73,8 +73,8 @@ export default function LegacyRequestsWorkspace({ rows }: { rows: RequestRow[] }
                   <td><p className="max-w-48 truncate text-xs">{row.contact_email}</p><p className="mt-1 text-[10px] text-slate-400">{row.contact_phone}</p></td>
                   <td className="font-mono text-xs">{Number(row.chargeable_kg).toFixed(2)} kg</td>
                   <td>{shipment?.awb ? <span className="font-mono text-xs font-semibold text-emerald-800">{shipment.awb}</span> : quote ? <span className="font-mono text-xs">{money(Number(quote.total_kobo))}</span> : <span className="text-xs text-slate-400">Not quoted</span>}</td>
-                  <td><span className={row.status === "RFQ_SUBMITTED" ? "rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800" : shipment?.awb ? "rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800" : "rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-700"}>{requestLabel(row.status)}</span></td>
-                  <td className="text-right"><button type="button" onClick={()=>setSelected(row)} className={secondary}>{row.status === "RFQ_SUBMITTED" ? "Add quote" : "View request"}</button></td>
+                  <td><span className={row.status === "RFQ_SUBMITTED" ? "rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800" : shipment?.awb ? "rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800" : "rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-700"}>{shipment?.awb ? "Converted to AWB" : requestLabel(row.status)}</span></td>
+                  <td className="text-right"><button type="button" onClick={()=>setSelected(row)} className={secondary}>{row.status === "RFQ_SUBMITTED" ? "Add quote" : shipment?.awb ? "View AWB" : "View request"}</button></td>
                 </tr>;
               })}
               {!filtered.length && <tr><td colSpan={7} className="py-10 text-center text-sm text-slate-500">No requests match this filter.</td></tr>}
