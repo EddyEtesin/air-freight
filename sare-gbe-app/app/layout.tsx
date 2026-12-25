@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
-import { Space_Grotesk, IBM_Plex_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import GlobalHeader from "@/components/GlobalHeader";
 import "./globals.css";
 
-const space = Space_Grotesk({ subsets: ["latin"], variable: "--font-space" });
-const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: "400", variable: "--font-geist-mono" });
+const inter=Inter({subsets:["latin"],variable:"--font-inter"});
+const mono=JetBrains_Mono({subsets:["latin"],variable:"--font-jetbrains"});
 
-export const metadata: Metadata = { title: "Sáré-gbé" };
+export const metadata:Metadata={
+  title:{default:"Sáré-gbé | Air Freight Operations",template:"%s | Sáré-gbé"},
+  description:"Air-freight logistics, tariff management and operations workspace.",
+};
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="en" className={`${space.variable} ${mono.variable}`}>
-      <body>
-        <GlobalHeader />
-        <main className="px-4 py-6">{children}</main>
-      </body>
-    </html>
-  );
+export default function RootLayout({children}:{children:React.ReactNode}){
+  return <html lang="en" className={inter.variable+" "+mono.variable}>
+    <body className="min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">
+      <GlobalHeader/>
+      {children}
+    </body>
+  </html>;
 }
