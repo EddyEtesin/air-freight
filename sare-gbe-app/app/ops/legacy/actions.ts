@@ -4,13 +4,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
 
-const dbSession = async () => {
+type DbSession = { db: Awaited<ReturnType<typeof supabaseServer>> | null; error: string | null };
+
+const dbSession = async (): Promise<DbSession> => {
   const db = await supabaseServer();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return { error: "Your session has expired." as const };
+  if (!user) return { db: null, error: "Your session has expired." };
   const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).single();
-  if (!profile || !["pricing_desk","admin"].includes(profile.role)) return { error: "You do not have permission to manage legacy requests." as const };
-  return { db };
+  if (!profile || !["pricing_desk","admin"].includes(profile.role)) {
+    return { db: null, error: "You do not have permission to manage legacy requests." };
+  }
+  return { db, error: null };
 };
 
 export async function createLegacyRequest(input: unknown) {
@@ -23,7 +27,7 @@ export async function createLegacyRequest(input: unknown) {
   const parsed=schema.safeParse(input);
   if(!parsed.success)return {error:"Check the request details and cargo dimensions."};
   const {db,error}=await dbSession();
-  if(error)return {error};
+  if(error || !db)return {error:error ?? "Authorisation failed."};
   const v=parsed.data;
   if(v.origin_iata===v.destination_iata)return {error:"Origin and destination must differ."};
   const requestRef="LR-"+Date.now().toString(36).toUpperCase();
