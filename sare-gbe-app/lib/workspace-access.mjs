@@ -7,6 +7,7 @@ export const STAFF_ROLES = Object.freeze([
 
 const OPERATIONS_ACCESS = Object.freeze({
   "/ops/rfqs": ["pricing_desk", "admin"],
+  "/ops/tariffs": ["pricing_desk", "admin"],
   "/ops/payments": ["finance", "admin"],
   "/ops/dispatch": ["ops_agent", "admin"],
   "/ops/audit": ["admin"],
