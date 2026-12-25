@@ -3,7 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
-import { startWeightAdjustmentPayment, submitWeightAdjustmentBankTransfer } from "../../pay/[id]/actions";
+import { startWeightAdjustmentPayment, submitWeightAdjustmentBankTransfer, verifyPaystackPayment } from "../../pay/[id]/actions";
+import PaymentStatusRefresh from "../../PaymentStatusRefresh";
 
 async function AdjustmentPayment({ params }: { params: Promise<{ id: string }> }) {
   await connection();
@@ -24,6 +25,39 @@ async function AdjustmentPayment({ params }: { params: Promise<{ id: string }> }
     .eq("shipper_id", user.id)
     .maybeSingle();
   if (!ownership) notFound();
+
+  const { data: adjustmentPayments } = await supabase.from("payments")
+    .select("method,status,created_at,gateway_reference")
+    .eq("weight_adjustment_id", adjustment.id)
+    .order("created_at", { ascending: false });
+  const latestPayment = adjustmentPayments?.[0];
+
+  if (latestPayment?.status === "pending" && latestPayment.method === "paystack") {
+    return (
+      <div className="mx-auto max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-6">
+        <h1 className="text-xl font-bold">Adjustment payment verification in progress</h1>
+        <p className="text-sm text-slate-600">We are waiting for Paystack to confirm the additional payment. Please do not make another payment.</p>
+        <PaymentStatusRefresh active />
+        {latestPayment.gateway_reference && (
+          <form action={verifyPaystackPayment}>
+            <input type="hidden" name="reference" value={latestPayment.gateway_reference}/>
+            <button className="w-full rounded-md border border-amber-300 p-3 text-sm font-semibold">Check payment status with Paystack</button>
+          </form>
+        )}
+        <Link href="/dashboard" className="text-sm underline">Return to my shipments</Link>
+      </div>
+    );
+  }
+
+  if (latestPayment?.status === "pending" && latestPayment.method === "bank_transfer") {
+    return (
+      <div className="mx-auto max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-6">
+        <h1 className="text-xl font-bold">Adjustment bank transfer under review</h1>
+        <p className="text-sm text-slate-600">Your receipt has been submitted. Please wait for Finance to verify the transfer before making another payment.</p>
+        <Link href="/dashboard" className="text-sm underline">Return to my shipments</Link>
+      </div>
+    );
+  }
 
   if (adjustment.status !== "balance_due" || Number(adjustment.adjustment_kobo) <= 0) {
     return (
