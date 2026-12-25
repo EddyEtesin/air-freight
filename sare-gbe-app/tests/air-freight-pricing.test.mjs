@@ -39,10 +39,11 @@ test("applies minimum billable weight and totals actual weight over items", () =
 
 test("selects a bracket using inclusive boundaries", () => {
   const brackets = [
-    { minimum_kg: 0.5, maximum_kg: 2, active: true, pricing_model: "fixed" },
-    { minimum_kg: 2.1, maximum_kg: 10, active: true, pricing_model: "base_plus_per_kg" },
+    { name: "Mini", minimum_kg: 0.5, maximum_kg: 2, active: true, pricing_model: "fixed" },
+    { name: "Standard", minimum_kg: 2.1, maximum_kg: 10, active: true, pricing_model: "base_plus_per_kg" },
   ];
   assert.equal(findWeightBracket(brackets, 2), brackets[0]);
+  assert.equal(findWeightBracket(brackets, 2)?.name, "Mini");
   assert.equal(findWeightBracket(brackets, 2.05), null);
   assert.equal(findWeightBracket(brackets, 2.1), brackets[1]);
 });
