@@ -5,12 +5,14 @@ import { HUBS } from "@/lib/validations";
 import {
   activateRateCard,
   deactivateTariffItem,
+  deleteZone,
   mapHubToZone,
   saveCarrier,
   saveRateCard,
   saveSurcharge,
   saveWeightBracket,
   saveZone,
+  setZoneActive,
 } from "./actions";
 
 type Params = Promise<{ message?: string }>;
@@ -64,8 +66,42 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
             <label className="text-sm">Zone name<input name="name" required maxLength={80} placeholder="e.g. Lagos Zone" className={input}/></label>
             <button className={button + " sm:col-span-2"}>Save zone</button>
           </form>
-          <div className="flex flex-wrap gap-2">
-            {zoneRows.map((zone) => <span key={zone.code} className="rounded-full bg-slate-100 px-3 py-1 text-xs">{zone.code} · {zone.name}</span>)}
+          <div className="space-y-2">
+            {zoneRows.map((zone) => {
+              const assignedHubs = hubRows.filter((hub) => hub.zone_code === zone.code);
+              const linkedCards = cardRows.filter((card) =>
+                card.origin_zone_code === zone.code || card.destination_zone_code === zone.code,
+              );
+              const inUse = assignedHubs.length > 0 || linkedCards.length > 0;
+              return (
+                <div key={zone.code} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <div>
+                    <p className="text-sm font-semibold">{zone.code} · {zone.name}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {assignedHubs.length} airport hub(s) · {linkedCards.length} rate card(s)
+                    </p>
+                    <span className={zone.active ? "text-xs font-medium text-emerald-700" : "text-xs font-medium text-slate-400"}>
+                      {zone.active ? "Active" : "Inactive"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <form action={setZoneActive}>
+                      <input type="hidden" name="code" value={zone.code}/>
+                      <input type="hidden" name="active" value={zone.active ? "false" : "true"}/>
+                      <button className={secondaryButton}>{zone.active ? "Deactivate" : "Reactivate"}</button>
+                    </form>
+                    {!inUse ? (
+                      <form action={deleteZone}>
+                        <input type="hidden" name="code" value={zone.code}/>
+                        <button className="rounded-md border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Remove zone</button>
+                      </form>
+                    ) : (
+                      <span className="max-w-48 text-right text-xs text-slate-500">Move its hubs and remove linked rate cards before deleting.</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
             {!zoneRows.length && <p className="text-xs text-slate-500">No zones configured yet.</p>}
           </div>
         </div>
@@ -131,6 +167,41 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
                   <span className={card.active ? "text-xs font-semibold text-emerald-700" : "text-xs text-slate-500"}>{card.active ? "Active" : "Inactive"}</span>
                 </div>
                 <p className="text-xs text-slate-500">VAT {card.vat_rate_percent}% · validity {card.quote_valid_hours} hours · effective {card.effective_from}{card.effective_to ? " to " + card.effective_to : ""}</p>
+                {(() => {
+                  const carrier = carrierRows.find((item) => item.id === card.carrier_id);
+                  const originZone = zoneRows.find((item) => item.code === card.origin_zone_code);
+                  const destinationZone = zoneRows.find((item) => item.code === card.destination_zone_code);
+                  const hasOriginHub = hubRows.some((hub) => hub.zone_code === card.origin_zone_code);
+                  const hasDestinationHub = hubRows.some((hub) => hub.zone_code === card.destination_zone_code);
+                  const hasBracket = bracketRows.some((bracket) => bracket.rate_card_id === card.id && bracket.active);
+                  const hasDocumentation = surchargeRows.some((charge) => charge.rate_card_id === card.id && charge.active && charge.code === "documentation" && !charge.optional);
+                  const hasHandling = surchargeRows.some((charge) => charge.rate_card_id === card.id && charge.active && charge.code === "handling" && !charge.optional);
+                  const today = new Date().toISOString().slice(0, 10);
+                  const validDates = card.effective_from <= today && (!card.effective_to || card.effective_to >= today);
+                  const readiness = [
+                    ["Active carrier", Boolean(carrier?.active)],
+                    ["Active origin and destination zones", Boolean(originZone?.active && destinationZone?.active)],
+                    ["Airport hub assigned to each zone", Boolean(hasOriginHub && hasDestinationHub)],
+                    ["At least one active weight bracket", Boolean(hasBracket)],
+                    ["Required documentation charge", Boolean(hasDocumentation)],
+                    ["Required airport handling charge", Boolean(hasHandling)],
+                    ["Within effective dates", validDates],
+                  ] as const;
+                  const ready = readiness.every(([, complete]) => complete);
+                  return (
+                    <div className="space-y-1 rounded-md bg-slate-50 p-3">
+                      <p className="text-xs font-semibold text-slate-700">{ready ? "Ready to activate" : "Activation requirements"}</p>
+                      <div className="grid gap-1 sm:grid-cols-2">
+                        {readiness.map(([label, complete]) => (
+                          <p key={label} className={complete ? "text-xs text-emerald-700" : "text-xs text-amber-800"}>
+                            {complete ? "✓" : "•"} {label}
+                          </p>
+                        ))}
+                      </div>
+                      {card.is_default && <p className="pt-1 text-xs text-slate-500">This card is the default tariff for its route. Activating it will retire the previous active default for the same route.</p>}
+                    </div>
+                  );
+                })()}
                 {!card.active ? (
                   <form action={activateRateCard}><input type="hidden" name="id" value={card.id}/><button className={secondaryButton}>Activate rate card</button></form>
                 ) : (
@@ -148,6 +219,7 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
           <div><h2 className="font-semibold">5. Add a weight bracket</h2><p className="mt-1 text-xs text-slate-500">Use a fixed fee, base fee plus per-kg rate, or a straight per-kg rate.</p></div>
           <form action={saveWeightBracket} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm sm:col-span-2">Rate card<select name="rate_card_id" required className={input}><option value="">Choose rate card</option>{cardRows.map((card) => <option key={card.id} value={card.id}>{cardLabel(card)}{card.active ? " (active)" : " (inactive)"}</option>)}</select></label>
+            <label className="text-sm sm:col-span-2">Weight bracket name<input name="name" required minLength={2} maxLength={80} placeholder="e.g. Mini, Standard, Medium or Bulk Cargo" className={input}/></label>
             <label className="text-sm">Minimum kg<input name="minimum_kg" type="number" min="0" step="0.001" required className={input}/></label>
             <label className="text-sm">Maximum kg (blank = no limit)<input name="maximum_kg" type="number" min="0" step="0.001" className={input}/></label>
             <label className="text-sm sm:col-span-2">Pricing method<select name="pricing_model" defaultValue="fixed" className={input}><option value="fixed">Flat fee</option><option value="base_plus_per_kg">Base fee + per kg</option><option value="per_kg">Per kg</option></select></label>
@@ -183,7 +255,7 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
               : bracket.pricing_model === "base_plus_per_kg"
                 ? `₦${bracket.base_fee_ngn} base + ₦${bracket.rate_per_kg_ngn}/kg`
                 : `₦${bracket.rate_per_kg_ngn}/kg`;
-            return <div key={bracket.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs"><span>{card ? cardLabel(card) : "Unknown card"} · {bracket.minimum_kg}–{bracket.maximum_kg ?? "∞"} kg · {formula}</span>{bracket.active ? <form action={deactivateTariffItem}><input type="hidden" name="kind" value="weight_bracket"/><input type="hidden" name="id" value={bracket.id}/><button className={secondaryButton}>Deactivate</button></form> : <span className="text-slate-400">Inactive</span>}</div>;
+            return <div key={bracket.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs"><span><strong>{bracket.name}</strong> · {card ? cardLabel(card) : "Unknown card"} · {bracket.minimum_kg}–{bracket.maximum_kg ?? "∞"} kg · {formula}</span>{bracket.active ? <form action={deactivateTariffItem}><input type="hidden" name="kind" value="weight_bracket"/><input type="hidden" name="id" value={bracket.id}/><button className={secondaryButton}>Deactivate</button></form> : <span className="text-slate-400">Inactive</span>}</div>;
           })}
           {!bracketRows.length && <p className="text-xs text-slate-500">No weight brackets configured.</p>}
         </div>
