@@ -19,8 +19,7 @@ async function DispatchPageContent() {
     db.from("flight_manifests").select("*").order("departure_at", { ascending: true }),
     db.from("air_freight_carriers").select("id,name,code").eq("active", true).order("name"),
     db.from("manifest_items").select("manifest_id,rfq_id"),
-    db.from("rfqs").select("id,origin,destination,shipments(awb),weight_adjustments(verified_actual_kg,status)")
-      .eq("requires_weight_verification", true).eq("cargo_verification_status", "completed")
+    db.from("rfqs").select("id,origin,destination,chargeable_kg,requires_weight_verification,cargo_verification_status,shipments(awb),weight_adjustments(verified_actual_kg,status,created_at)")
       .eq("status", "RECEIVED_TERMINAL").is("archived_at", null).order("created_at", { ascending: true }),
     db.from("rfqs").select("id,origin,destination,status,shipments(awb,flight_number)")
       .eq("status", "PAID_AND_BOOKED").is("archived_at", null).order("created_at", { ascending: true }),
@@ -43,14 +42,19 @@ async function DispatchPageContent() {
     .filter((row)=>!manifestRfqIds.has(row.id))
     .flatMap((row)=>{
       const adjustmentRows = Array.isArray(row.weight_adjustments) ? row.weight_adjustments : row.weight_adjustments ? [row.weight_adjustments] : [];
-      const adjustment = adjustmentRows.find((item)=>item.status==="settled");
+      const adjustment = adjustmentRows.filter((item)=>item.status==="settled")
+        .sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime())[0];
       const shipment = relationOne(row.shipments);
-      if (!adjustment || adjustment.verified_actual_kg == null) return [];
-      return [{id:row.id,origin:row.origin,destination:row.destination,awb:shipment?.awb??null,verified_actual_kg:Number(adjustment.verified_actual_kg)}];
+      const requiresVerification = row.requires_weight_verification === true;
+      if (!shipment?.awb) return [];
+      if (requiresVerification && (row.cargo_verification_status !== "completed" || !adjustment || adjustment.verified_actual_kg == null)) return [];
+      const payloadWeight = adjustment?.verified_actual_kg == null ? Number(row.chargeable_kg) : Number(adjustment.verified_actual_kg);
+      if (!Number.isFinite(payloadWeight) || payloadWeight <= 0) return [];
+      return [{id:row.id,origin:row.origin,destination:row.destination,awb:shipment.awb,verified_actual_kg:payloadWeight}];
     });
 
   const [manifestRfqs, adjustments, shipments] = manifestRfqIds.size ? await Promise.all([
-    db.from("rfqs").select("id,origin,destination").in("id",[...manifestRfqIds]),
+    db.from("rfqs").select("id,origin,destination,chargeable_kg,requires_weight_verification").in("id",[...manifestRfqIds]),
     db.from("weight_adjustments").select("rfq_id,verified_actual_kg,status").in("rfq_id",[...manifestRfqIds]).eq("status","settled"),
     db.from("shipments").select("rfq_id,awb").in("rfq_id",[...manifestRfqIds]),
   ]) : [{data:[]},{data:[]},{data:[]}];
@@ -60,8 +64,10 @@ async function DispatchPageContent() {
       const rfq = (manifestRfqs.data??[]).find((row)=>row.id===item.rfq_id);
       const adjustment = (adjustments.data??[]).find((row)=>row.rfq_id===item.rfq_id);
       const shipment = (shipments.data??[]).find((row)=>row.rfq_id===item.rfq_id);
-      if (!rfq || !adjustment) return [];
-      return [{rfq_id:item.rfq_id,origin:rfq.origin,destination:rfq.destination,awb:shipment?.awb??null,verified_actual_kg:Number(adjustment.verified_actual_kg)}];
+      if (!rfq || (rfq.requires_weight_verification === true && !adjustment)) return [];
+      const payloadWeight = adjustment?.verified_actual_kg == null ? Number(rfq.chargeable_kg) : Number(adjustment.verified_actual_kg);
+      if (!Number.isFinite(payloadWeight) || payloadWeight <= 0) return [];
+      return [{rfq_id:item.rfq_id,origin:rfq.origin,destination:rfq.destination,awb:shipment?.awb??null,verified_actual_kg:payloadWeight}];
     });
     return {...manifest,items};
   });

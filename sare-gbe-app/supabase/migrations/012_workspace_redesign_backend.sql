@@ -603,9 +603,11 @@ begin
 
   select * into v_rfq from public.rfqs where id = p_rfq for update;
   if not found or v_rfq.status <> 'RECEIVED_TERMINAL'
-     or v_rfq.requires_weight_verification is not true
-     or v_rfq.cargo_verification_status <> 'completed' then
-    raise exception 'Only cargo that has completed terminal verification can be assigned.';
+     or (
+       coalesce(v_rfq.requires_weight_verification,false) = true
+       and v_rfq.cargo_verification_status <> 'completed'
+     ) then
+    raise exception 'Only terminal-received shipments with a completed verification when required can be assigned.';
   end if;
 
   if v_rfq.origin <> v_manifest.origin_iata or v_rfq.destination <> v_manifest.destination_iata then
@@ -618,16 +620,35 @@ begin
   end if;
 
   select verified_actual_kg into v_verified_weight
-  from public.weight_adjustments where rfq_id = p_rfq and status = 'settled';
+  from public.weight_adjustments
+  where rfq_id = p_rfq and status = 'settled'
+  order by created_at desc
+  limit 1;
+
+  -- Legacy manual-quote shipments do not have a weight_adjustments row.
+  -- Use their saved chargeable weight as a conservative payload estimate.
+  if v_verified_weight is null
+     and coalesce(v_rfq.requires_weight_verification,false) = false then
+    v_verified_weight := v_rfq.chargeable_kg;
+  end if;
   if v_verified_weight is null then
-    raise exception 'The cargo verification and payment adjustment must be settled first.';
+    raise exception 'The cargo verification and payment adjustment must be settled before this shipment can be loaded.';
   end if;
 
-  select coalesce(sum(adjustment.verified_actual_kg),0)
+  select coalesce(sum(coalesce(
+    (
+      select adjustment.verified_actual_kg
+      from public.weight_adjustments adjustment
+      where adjustment.rfq_id = request.id and adjustment.status = 'settled'
+      order by adjustment.created_at desc
+      limit 1
+    ),
+    request.chargeable_kg
+  )),0)
     into v_loaded
   from public.manifest_items item
-  join public.weight_adjustments adjustment on adjustment.rfq_id = item.rfq_id
-  where item.manifest_id = p_manifest and adjustment.status = 'settled';
+  join public.rfqs request on request.id = item.rfq_id
+  where item.manifest_id = p_manifest;
 
   if v_loaded + v_verified_weight > v_manifest.payload_capacity_kg then
     raise exception 'Assigning this shipment would exceed the flight payload capacity.';
@@ -672,7 +693,7 @@ begin
     raise exception 'This flight cannot be dispatched.';
   end if;
   if not exists (select 1 from public.manifest_items where manifest_id = p_manifest) then
-    raise exception 'Add at least one verified shipment to this manifest before dispatch.';
+    raise exception 'Add at least one eligible AWB to this manifest before dispatch.';
   end if;
   if exists (
     select 1 from public.manifest_items item
