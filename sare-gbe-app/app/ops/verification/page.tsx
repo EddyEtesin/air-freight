@@ -7,7 +7,7 @@ async function VerificationContent(){
   await io();
   const db=await supabaseServer();
   const [{data:shipments,error},{data:{user}},{data:carriers}]=await Promise.all([
-    db.from("shipments").select("id,awb,origin_iata,destination_iata,carrier_id,declared_weight_kg,declared_length_cm,declared_width_cm,declared_height_cm,declared_chargeable_weight_kg,verified_weight_kg,verified_length_cm,verified_width_cm,verified_height_cm,verified_chargeable_weight_kg,cargo_status,payment_status,adjustment_amount_ngn,shipment_adjustment_invoices(id,invoice_number,amount_ngn,status),carriers(name,code)")
+    db.from("shipments").select("id,awb,origin_iata,destination_iata,carrier_id,declared_weight_kg,declared_length_cm,declared_width_cm,declared_height_cm,declared_chargeable_weight_kg,verified_weight_kg,verified_length_cm,verified_width_cm,verified_height_cm,verified_chargeable_weight_kg,cargo_status,payment_status,adjustment_amount_ngn,shipment_adjustment_invoices(id,invoice_number,amount_ngn,status,bank_transfers(id,status,transfer_ref)),carriers(name,code)")
       .in("cargo_status",["awaiting_verification","held"]).order("created_at",{ascending:true}),
     db.auth.getUser(),
     db.from("carriers").select("id,name,code").eq("is_active",true).order("name"),
