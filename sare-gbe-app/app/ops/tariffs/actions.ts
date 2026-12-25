@@ -276,3 +276,22 @@ export async function deleteZone(form: FormData) {
   }
   back("Pricing zone removed.");
 }
+
+
+export async function renameWeightBracket(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const parsed = z.object({
+    id: z.string().uuid(),
+    name: z.string().trim().min(2).max(80),
+  }).safeParse({ id: form.get("id"), name: form.get("name") });
+  if (!parsed.success) back("Enter a bracket name between 2 and 80 characters.");
+
+  const { error } = await db.from("air_freight_weight_brackets")
+    .update({ name: parsed.data.name })
+    .eq("id", parsed.data.id);
+  if (error) {
+    console.error("Weight bracket rename failed:", error.message);
+    back("Could not rename this weight bracket.");
+  }
+  back("Weight bracket name updated. Existing quotations keep the name saved at the time they were issued.");
+}
