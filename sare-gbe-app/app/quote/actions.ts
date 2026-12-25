@@ -157,6 +157,16 @@ export async function createInstantQuote(input: unknown): Promise<InstantQuoteRe
     },
     volumetricDivisor: carrier.volumetric_divisor,
     weight: weights,
+    weightBrackets: brackets.map((bracket) => ({
+      id: bracket.id,
+      active: Boolean(bracket.active),
+      minimum_kg: Number(bracket.minimum_kg),
+      maximum_kg: bracket.maximum_kg == null ? null : Number(bracket.maximum_kg),
+      pricing_model: bracket.pricing_model,
+      fixed_fee_ngn: bracket.fixed_fee_ngn == null ? null : Number(bracket.fixed_fee_ngn),
+      base_fee_ngn: bracket.base_fee_ngn == null ? null : Number(bracket.base_fee_ngn),
+      rate_per_kg_ngn: bracket.rate_per_kg_ngn == null ? null : Number(bracket.rate_per_kg_ngn),
+    })),
     weightBracket: {
       id: selectedBracket.id,
       minimumKg: Number(selectedBracket.minimum_kg),
