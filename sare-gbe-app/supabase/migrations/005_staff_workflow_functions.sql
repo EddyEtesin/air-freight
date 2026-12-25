@@ -383,19 +383,44 @@ select
 grant select on public.dashboard_kpis_today to authenticated;
 
 create or replace view public.dashboard_route_activity_7d with (security_invoker = true) as
-select s.origin_iata,s.destination_iata,count(*)::integer as shipment_count,
-       coalesce(sum(case when s.rfq_id is not null then coalesce(p.revenue_ngn,0) else coalesce(t.revenue_ngn,0) end),0) as revenue_ngn
-from public.shipments s
-left join lateral (
-  select coalesce(sum(px.amount_kobo)/100.0,0) as revenue_ngn
-  from public.payments px where px.rfq_id=s.rfq_id and px.status='confirmed' and px.created_at>=now()-interval '7 days'
-) p on s.rfq_id is not null
-left join lateral (
-  select coalesce(sum(tx.amount_ngn),0) as revenue_ngn
-  from public.bank_transfers tx where tx.shipment_id=s.id and tx.status='matched' and tx.created_at>=now()-interval '7 days'
-) t on s.rfq_id is null
-where s.created_at>=now()-interval '7 days' and s.origin_iata is not null and s.destination_iata is not null
-group by s.origin_iata,s.destination_iata;
+with shipment_volume as (
+  select s.created_at::date as activity_date,s.origin_iata,s.destination_iata,
+         count(*)::integer as shipment_count,0::numeric as revenue_ngn
+  from public.shipments s
+  where s.created_at >= current_date - 6
+    and s.origin_iata is not null and s.destination_iata is not null
+  group by s.created_at::date,s.origin_iata,s.destination_iata
+),
+payment_revenue as (
+  select p.created_at::date as activity_date,s.origin_iata,s.destination_iata,
+         0::integer as shipment_count,coalesce(sum(p.amount_kobo)/100.0,0) as revenue_ngn
+  from public.payments p
+  join public.shipments s on s.rfq_id=p.rfq_id
+  where p.status='confirmed' and p.created_at >= current_date - 6
+    and s.origin_iata is not null and s.destination_iata is not null
+  group by p.created_at::date,s.origin_iata,s.destination_iata
+),
+manual_transfer_revenue as (
+  select coalesce(t.reviewed_at,t.created_at)::date as activity_date,s.origin_iata,s.destination_iata,
+         0::integer as shipment_count,coalesce(sum(t.amount_ngn),0) as revenue_ngn
+  from public.bank_transfers t
+  join public.shipments s on s.id=t.shipment_id
+  where t.status='matched' and t.rfq_id is null
+    and coalesce(t.reviewed_at,t.created_at) >= current_date - 6
+    and s.origin_iata is not null and s.destination_iata is not null
+  group by coalesce(t.reviewed_at,t.created_at)::date,s.origin_iata,s.destination_iata
+),
+combined as (
+  select * from shipment_volume
+  union all select * from payment_revenue
+  union all select * from manual_transfer_revenue
+)
+select activity_date,origin_iata,destination_iata,
+       sum(shipment_count)::integer as shipment_count,
+       sum(revenue_ngn) as revenue_ngn
+from combined
+group by activity_date,origin_iata,destination_iata;
+
 grant select on public.dashboard_route_activity_7d to authenticated;
 
 commit;
