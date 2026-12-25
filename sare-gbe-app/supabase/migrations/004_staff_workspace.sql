@@ -191,6 +191,7 @@ create table if not exists public.bank_transfers (
   reviewed_by uuid references auth.users(id),
   reviewed_at timestamptz,
   review_note text,
+  created_by uuid references auth.users(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (shipment_id is not null or rfq_id is not null)
