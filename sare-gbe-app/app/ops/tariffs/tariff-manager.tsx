@@ -92,9 +92,11 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
       if (current.brackets.length === 1) return { ...current, brackets: [{ ...initialBracket }] };
       const removed = current.brackets[index];
       const next = current.brackets.filter((_,i) => i !== index);
-      if (index === current.brackets.length - 1) {
+      if (index === 0) {
+        next[0] = { ...next[0], min_weight_kg: 0 };
+      } else if (index === current.brackets.length - 1) {
         next[next.length - 1] = { ...next[next.length - 1], max_weight_kg: null };
-      } else if (index > 0) {
+      } else {
         next[index - 1] = { ...next[index - 1], max_weight_kg: removed.max_weight_kg };
       }
       return { ...current, brackets: next };
