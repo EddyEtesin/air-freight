@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, Scale, AlertTriangle, Search, Package, ArrowRight } from "lucide-react";
 import { calculateAirFreightQuote, calculateAirFreightWeights, findWeightBracket } from "@/lib/air-freight-pricing-core.mjs";
-import type { AirFreightItem, AirFreightSurcharge, AirFreightWeightBracket, CarrierWeightRules } from "@/lib/air-freight-pricing-core.mjs";
+import type { AirFreightItem, AirFreightSurcharge, AirFreightWeightBracket } from "@/lib/air-freight-pricing-core.mjs";
 import { verifyCargoWeight } from "./actions";
 
 type CargoItem={pcs:number;l:number;w:number;h:number;kg:number};
@@ -17,11 +17,18 @@ type RFQ={
 };
 type PricingSnapshot = {
   volumetricDivisor:number;
-  carrierWeightRules:CarrierWeightRules;
-  weightBrackets:AirFreightWeightBracket[];
-  surcharges:AirFreightSurcharge[];
+  carrierWeightRules:{minimumBillableKg:number;roundingIncrementKg:number};
+  weightBrackets:Array<{
+    id:string;name?:string;active:boolean;minimum_kg:number;maximum_kg:number|null;
+    pricing_model:"fixed"|"base_plus_per_kg"|"per_kg";
+    fixed_fee_ngn?:number|null;base_fee_ngn?:number|null;rate_per_kg_ngn?:number|null;
+  }>;
+  surcharges:Array<{
+    code:string;label:string;calculationMethod:"fixed"|"per_kg"|"percentage";
+    amount:number;optional:boolean;vatApplicable:boolean;
+  }>;
   selectedServices:string[];
-  vatRatePercent:number;
+  rateCard?:{vatRatePercent?:number};
   totalNaira:number;
 };
 const field="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
@@ -50,16 +57,37 @@ export default function CargoVerificationWorkspace({ rows }: {rows:RFQ[]}) {
   const snapshot=selected?.pricing_snapshot??null;
   if(selected&&snapshot){
     try{
-      const weights=calculateAirFreightWeights(liveItems,snapshot.carrierWeightRules);
-      const bracket=findWeightBracket(snapshot.weightBrackets,weights.chargeable);
+      const weights=calculateAirFreightWeights(liveItems,{
+        volumetric_divisor:Number(snapshot.volumetricDivisor),
+        minimum_billable_kg:Number(snapshot.carrierWeightRules.minimumBillableKg),
+        rounding_increment_kg:Number(snapshot.carrierWeightRules.roundingIncrementKg),
+      });
+      const brackets:AirFreightWeightBracket[]=snapshot.weightBrackets.map(row=>({
+        ...row,
+        minimum_kg:Number(row.minimum_kg),
+        maximum_kg:row.maximum_kg==null?null:Number(row.maximum_kg),
+        fixed_fee_ngn:row.fixed_fee_ngn==null?null:Number(row.fixed_fee_ngn),
+        base_fee_ngn:row.base_fee_ngn==null?null:Number(row.base_fee_ngn),
+        rate_per_kg_ngn:row.rate_per_kg_ngn==null?null:Number(row.rate_per_kg_ngn),
+      }));
+      const bracket=findWeightBracket(brackets,weights.chargeable);
       if(!bracket) throw new Error("No saved weight bracket covers this verified chargeable weight.");
+      const surcharges:AirFreightSurcharge[]=snapshot.surcharges.map(row=>({
+        code:row.code,
+        label:row.label,
+        calculation_method:row.calculationMethod,
+        amount:Number(row.amount),
+        optional:Boolean(row.optional),
+        vat_applicable:Boolean(row.vatApplicable),
+        active:true,
+      }));
       const pricing=calculateAirFreightQuote({
         chargeableKg:weights.chargeable,
         bracket,
-        surcharges:snapshot.surcharges,
+        surcharges,
         selectedServices:snapshot.selectedServices,
         declaredValue:Number(selected.details?.value??0),
-        vatRatePercent:snapshot.vatRatePercent,
+        vatRatePercent:Number(snapshot.rateCard?.vatRatePercent??7.5),
       });
       preview={weights,total:pricing.total,delta:pricing.total-Number(snapshot.totalNaira),bracketName:bracket.name??"Weight tier"};
     }catch(error){
