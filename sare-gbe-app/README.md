@@ -128,7 +128,7 @@ Customers can remove eligible unbooked requests from their active list. This is 
 - The dashboard hides payment actions while a Paystack attempt is pending and refreshes the status while waiting for the webhook.
 - The direct payment page also blocks a second checkout while an attempt is pending.
 - Failed-charge webhooks release only pending Paystack attempts, allowing a retry.
-- A shipment is marked paid and booked, and an AWB is generated, only after verified payment confirmation.
+- Legacy manually priced requests receive an AWB after verified payment. Instant air-freight quotations first require airport weight and dimension verification, then settlement of any balance or completion of any refund before an AWB is issued.
 - Bank-transfer receipts are stored in the private `receipts` bucket.
 - Only finance/admin staff can review bank-transfer requests.
 - Only ops/admin staff can move shipments through the dispatch milestones.
