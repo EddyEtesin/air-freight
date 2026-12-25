@@ -64,6 +64,25 @@ const quoteSchema = z.object({
   selected_surcharges: z.array(z.string().uuid()),
 });
 
+export async function updateRateCard(rateCardId:string,input:unknown) {
+  if(!z.string().uuid().safeParse(rateCardId).success)return {error:"Invalid rate card."};
+  const parsed=rateSchema.safeParse(input);
+  if(!parsed.success)return {error:"Please check the rate card details."};
+  if(parsed.data.origin_zone_id===parsed.data.destination_zone_id)return {error:"Origin and destination zones must differ."};
+  const db=await supabaseServer();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)return {error:"Your session has expired. Sign in again."};
+  const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).single();
+  if(!profile||!["pricing_desk","admin"].includes(profile.role))return {error:"You do not have permission to manage tariffs."};
+  const {error}=await db.rpc("update_rate_card",{
+    p_rate_card_id:rateCardId,p_name:parsed.data.name,
+    p_brackets:parsed.data.brackets,p_surcharge_ids:parsed.data.surcharge_ids,
+  });
+  if(error)return {error:error.message};
+  revalidatePath("/ops/tariffs");
+  return {success:true};
+}
+
 export async function calculateQuote(input: unknown) {
   const parsed = quoteSchema.safeParse(input);
   if (!parsed.success) return { error: "Enter a valid route, carrier, weight and dimensions." };
