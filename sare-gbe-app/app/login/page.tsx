@@ -16,7 +16,7 @@ async function auth(form: FormData) {
   if (intent !== "magic" && password.length < 8) redirect("/login?message=Password needs 8 characters");
 
   const supabase = await supabaseServer();
-  const emailRedirectTo = "http://localhost:3000/auth/callback";
+  const emailRedirectTo = `${process.env.APP_URL ?? "http://localhost:3000"}/auth/callback`;
   const { error } =
     intent === "login" ? await supabase.auth.signInWithPassword({ email, password })
     : intent === "signup" ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo } })
