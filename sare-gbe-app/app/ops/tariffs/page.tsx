@@ -7,6 +7,7 @@ import {
   deactivateTariffItem,
   deleteZone,
   mapHubToZone,
+  renameWeightBracket,
   saveCarrier,
   saveRateCard,
   saveSurcharge,
@@ -252,11 +253,34 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
           {bracketRows.map((bracket) => {
             const card = cardRows.find((item) => item.id === bracket.rate_card_id);
             const formula = bracket.pricing_model === "fixed"
-              ? `₦${Number(bracket.fixed_fee_ngn).toLocaleString("en-NG") } flat`
+              ? `₦${Number(bracket.fixed_fee_ngn).toLocaleString("en-NG")} flat`
               : bracket.pricing_model === "base_plus_per_kg"
                 ? `₦${bracket.base_fee_ngn} base + ₦${bracket.rate_per_kg_ngn}/kg`
                 : `₦${bracket.rate_per_kg_ngn}/kg`;
-            return <div key={bracket.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs"><span><strong>{bracket.name}</strong> · {card ? cardLabel(card) : "Unknown card"} · {bracket.minimum_kg}–{bracket.maximum_kg ?? "∞"} kg · {formula}</span>{bracket.active ? <form action={deactivateTariffItem}><input type="hidden" name="kind" value="weight_bracket"/><input type="hidden" name="id" value={bracket.id}/><button className={secondaryButton}>Deactivate</button></form> : <span className="text-slate-400">Inactive</span>}</div>;
+            return (
+              <div key={bracket.id} className="space-y-2 border-t border-slate-100 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">{bracket.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {card ? cardLabel(card) : "Unknown card"} · {bracket.minimum_kg}–{bracket.maximum_kg ?? "∞"} kg · {formula}
+                    </p>
+                  </div>
+                  {bracket.active ? (
+                    <form action={deactivateTariffItem}>
+                      <input type="hidden" name="kind" value="weight_bracket"/>
+                      <input type="hidden" name="id" value={bracket.id}/>
+                      <button className={secondaryButton}>Deactivate</button>
+                    </form>
+                  ) : <span className="text-xs text-slate-400">Inactive</span>}
+                </div>
+                <form action={renameWeightBracket} className="flex flex-wrap gap-2">
+                  <input type="hidden" name="id" value={bracket.id}/>
+                  <input name="name" required minLength={2} maxLength={80} defaultValue={bracket.name} className="min-w-0 flex-1 rounded-md border border-slate-300 p-2 text-xs"/>
+                  <button className={secondaryButton}>Save name</button>
+                </form>
+              </div>
+            );
           })}
           {!bracketRows.length && <p className="text-xs text-slate-500">No weight brackets configured.</p>}
         </div>
