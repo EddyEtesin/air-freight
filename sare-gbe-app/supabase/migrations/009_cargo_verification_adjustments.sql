@@ -40,7 +40,7 @@ create table if not exists public.weight_adjustments (
   updated_at timestamptz not null default now(),
   check (adjustment_kobo = actual_total_kobo - initial_paid_kobo),
   check (
-    (adjustment_kobo > 0 and status = 'balance_due' and refund_amount_kobo = 0)
+    (adjustment_kobo > 0 and status in ('balance_due','settled') and refund_amount_kobo = 0)
     or
     (adjustment_kobo < 0 and status in ('refund_due','refund_processing','settled')
       and refund_amount_kobo = abs(adjustment_kobo))
