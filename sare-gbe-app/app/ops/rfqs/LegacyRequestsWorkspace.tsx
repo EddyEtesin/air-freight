@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, X, ArrowUpRight, FileText, Plane, Clock3 } from "lucide-react";
+import { Search, X, FileText, Plane, Clock3 } from "lucide-react";
 import { sendQuote } from "./actions";
 
 type Quote = { total_kobo: number; valid_until: string } | Quote[] | null;
