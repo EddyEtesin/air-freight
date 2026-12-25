@@ -28,7 +28,7 @@ join public.pricing_zones z on z.code=v.zone_code
 on conflict(iata_code) do update set name=excluded.name,city=excluded.city,state=excluded.state,zone_id=excluded.zone_id;
 
 create or replace function public.assign_shipment_carrier(p_shipment_id uuid,p_carrier_id uuid)
-returns void language plpgsql security definer set search_path = '' as $
+returns void language plpgsql security definer set search_path = '' as $$
 declare s public.shipments; v_origin_zone uuid; v_destination_zone uuid;
 begin
   if not public.has_role('ops_agent','admin') then raise exception 'Not authorised'; end if;
@@ -46,7 +46,7 @@ begin
       and rc.effective_from<=now() and (rc.effective_to is null or rc.effective_to>now())
   ) then raise exception 'Selected carrier has no active rate card for this route'; end if;
   update public.shipments set carrier_id=p_carrier_id,updated_at=now() where id=s.id;
-end $;
+end $$;
 revoke all on function public.assign_shipment_carrier(uuid,uuid) from public,anon;
 grant execute on function public.assign_shipment_carrier(uuid,uuid) to authenticated,service_role;
 
