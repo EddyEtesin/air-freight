@@ -1,64 +1,85 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
-import { updateShipment } from "./actions";
+import { supabaseAdmin } from "@/lib/admin";
+import DispatchWorkspace from "./DispatchWorkspace";
 
-const nextStatus: Record<string, string> = {
-  PAID_AND_BOOKED: "RECEIVED_TERMINAL",
-  RECEIVED_TERMINAL: "SCREENED_MANIFESTED",
-  SCREENED_MANIFESTED: "DEPARTED_ORIGIN",
-  DEPARTED_ORIGIN: "ARRIVED_DESTINATION",
-  ARRIVED_DESTINATION: "OUT_FOR_DELIVERY",
-  OUT_FOR_DELIVERY: "DELIVERED",
-};
-const label = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
-
-async function Queue() {
+async function DispatchPageContent() {
   await connection();
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.from("rfqs")
-    .select("id, origin, destination, status, shipments(awb, flight_number)")
-    .in("status", Object.keys(nextStatus))
-    .order("created_at", { ascending: true });
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return <p>Please sign in.</p>;
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!profile || !["ops_agent", "admin"].includes(profile.role)) {
+    return <div role="alert" className="workspace-card p-5 text-sm text-red-700">You do not have permission to view flight dispatch.</div>;
+  }
 
-  if (error) return <p role="alert">Could not load dispatch queue.</p>;
+  const db = supabaseAdmin();
+  const [manifestResult, carrierResult, itemResult, availableResult, terminalResult, movementResult] = await Promise.all([
+    db.from("flight_manifests").select("*").order("departure_at", { ascending: true }),
+    db.from("air_freight_carriers").select("id,name,code").eq("active", true).order("name"),
+    db.from("manifest_items").select("manifest_id,rfq_id"),
+    db.from("rfqs").select("id,origin,destination,shipments(awb),weight_adjustments(verified_actual_kg,status)")
+      .eq("requires_weight_verification", true).eq("cargo_verification_status", "completed")
+      .eq("status", "RECEIVED_TERMINAL").is("archived_at", null).order("created_at", { ascending: true }),
+    db.from("rfqs").select("id,origin,destination,status,shipments(awb,flight_number)")
+      .eq("status", "PAID_AND_BOOKED").is("archived_at", null).order("created_at", { ascending: true }),
+    db.from("rfqs").select("id,origin,destination,status,shipments(awb,flight_number)")
+      .in("status", ["DEPARTED_ORIGIN","ARRIVED_DESTINATION","OUT_FOR_DELIVERY"])
+      .is("archived_at", null).order("created_at", { ascending: true }),
+  ]);
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div><h1 className="text-2xl font-bold">Dispatch and shipment handling</h1><p className="text-sm text-slate-600">Record each operational milestone in sequence.</p></div>
-      {!data?.length && <p className="rounded-lg border bg-white p-5">No shipments are waiting for an operational update.</p>}
-      {data?.map((row) => {
-        const shipment = Array.isArray(row.shipments) ? row.shipments[0] : row.shipments;
-        const following = nextStatus[row.status];
-        return (
-          <form key={row.id} action={updateShipment} className="space-y-3 rounded-lg border bg-white p-5">
-            <div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-bold">{row.origin} to {row.destination}</h2><p className="font-mono text-xs text-slate-500">{shipment?.awb ?? "AWB pending"}</p></div><span className="text-sm font-semibold">{label(row.status)}</span></div>
-            {shipment?.flight_number && <p className="text-sm">Flight: {shipment.flight_number}</p>}
-            <input type="hidden" name="id" value={row.id} />
-            <label className="block text-sm">Next milestone
-              <select name="status" defaultValue={following} className="mt-1 w-full rounded-md border p-3">
-                <option value={following}>{label(following)}</option>
-              </select>
-            </label>
-            <label className="block text-sm">Flight number (where applicable)
-              <input name="flight_number" maxLength={40} className="mt-1 w-full rounded-md border p-3" />
-            </label>
-            {following === "DELIVERED" && <>
-              <label className="block text-sm">Recipient name
-                <input name="recipient_name" required maxLength={120} className="mt-1 w-full rounded-md border p-3" />
-              </label>
-              <label className="block text-sm">Proof of delivery (PDF, JPG or PNG, max 5 MB)
-                <input name="proof" type="file" accept="application/pdf,image/jpeg,image/png" required className="mt-1 w-full rounded-md border p-3" />
-              </label>
-            </>}
-            <button className="w-full rounded-md bg-amber-500 p-3 font-semibold">Record milestone</button>
-          </form>
-        );
-      })}
-    </div>
-  );
+  const errors = [manifestResult.error,carrierResult.error,itemResult.error,availableResult.error,terminalResult.error,movementResult.error].filter(Boolean);
+  if (errors.length) {
+    console.error("Dispatch workspace query failed:", errors.map((e)=>e?.message));
+    return <div className="workspace-card p-5 text-sm text-red-700">Could not load the flight dispatch workspace.</div>;
+  }
+
+  const manifestItems = itemResult.data ?? [];
+  const manifestRfqIds = new Set(manifestItems.map((item)=>item.rfq_id));
+  const relationOne = <T,>(value:T|T[]|null|undefined):T|null => Array.isArray(value) ? value[0]??null : value??null;
+
+  const unassigned = (availableResult.data ?? [])
+    .filter((row)=>!manifestRfqIds.has(row.id))
+    .flatMap((row)=>{
+      const adjustmentRows = Array.isArray(row.weight_adjustments) ? row.weight_adjustments : row.weight_adjustments ? [row.weight_adjustments] : [];
+      const adjustment = adjustmentRows.find((item)=>item.status==="settled");
+      const shipment = relationOne(row.shipments);
+      if (!adjustment || adjustment.verified_actual_kg == null) return [];
+      return [{id:row.id,origin:row.origin,destination:row.destination,awb:shipment?.awb??null,verified_actual_kg:Number(adjustment.verified_actual_kg)}];
+    });
+
+  const [manifestRfqs, adjustments, shipments] = manifestRfqIds.size ? await Promise.all([
+    db.from("rfqs").select("id,origin,destination").in("id",[...manifestRfqIds]),
+    db.from("weight_adjustments").select("rfq_id,verified_actual_kg,status").in("rfq_id",[...manifestRfqIds]).eq("status","settled"),
+    db.from("shipments").select("rfq_id,awb").in("rfq_id",[...manifestRfqIds]),
+  ]) : [{data:[]},{data:[]},{data:[]}];
+
+  const manifestRows = (manifestResult.data ?? []).map((manifest)=>{
+    const items = manifestItems.filter((item)=>item.manifest_id===manifest.id).flatMap((item)=>{
+      const rfq = (manifestRfqs.data??[]).find((row)=>row.id===item.rfq_id);
+      const adjustment = (adjustments.data??[]).find((row)=>row.rfq_id===item.rfq_id);
+      const shipment = (shipments.data??[]).find((row)=>row.rfq_id===item.rfq_id);
+      if (!rfq || !adjustment) return [];
+      return [{rfq_id:item.rfq_id,origin:rfq.origin,destination:rfq.destination,awb:shipment?.awb??null,verified_actual_kg:Number(adjustment.verified_actual_kg)}];
+    });
+    return {...manifest,items};
+  });
+
+  const shipmentRow = (row:NonNullable<typeof terminalResult.data>[number])=>{
+    const shipment=relationOne(row.shipments);
+    return {id:row.id,origin:row.origin,destination:row.destination,status:row.status,awb:shipment?.awb??null,flight_number:shipment?.flight_number??null};
+  };
+
+  return <DispatchWorkspace
+    manifests={manifestRows as unknown as Parameters<typeof DispatchWorkspace>[0]["manifests"]}
+    carriers={carrierResult.data??[]}
+    unassigned={unassigned}
+    terminalQueue={(terminalResult.data??[]).map(shipmentRow)}
+    movementQueue={(movementResult.data??[]).map(shipmentRow)}
+  />;
 }
 
 export default function Dispatch() {
-  return <Suspense fallback={<p>Loading dispatch queue...</p>}><Queue /></Suspense>;
+  return <Suspense fallback={<div className="h-[32rem] animate-pulse rounded-xl border border-slate-200 bg-white"/>}><DispatchPageContent/></Suspense>;
 }
