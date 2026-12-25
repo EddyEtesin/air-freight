@@ -202,7 +202,7 @@ create table if not exists public.shipment_adjustment_invoices (
   invoice_number text not null unique,
   declared_quote_ngn numeric(14,2) not null,
   verified_quote_ngn numeric(14,2) not null,
-  amount_ngn numeric(14,2) not null check (amount_ngn > 0),
+  amount_ngn numeric(14,2) not null check (amount_ngn >= 0),
   status text not null default 'pending' check (status in ('pending','paid','void')),
   created_at timestamptz not null default now(),
   paid_at timestamptz,
@@ -516,7 +516,7 @@ create or replace function public.verify_shipment_cargo(
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   s public.shipments; v_declared_quote jsonb; v_verified_quote jsonb;
-  v_declared_total numeric; v_verified_total numeric; v_adjustment numeric;
+  v_declared_total numeric; v_verified_total numeric; v_adjustment numeric; v_discrepancy boolean;
   v_invoice_id uuid; v_invoice_number text;
 begin
   if not public.has_role('ops_agent','admin') then raise exception 'Not authorised'; end if;
@@ -527,8 +527,8 @@ begin
   if p_verified_weight_kg<=0 or p_length_cm<0 or p_width_cm<0 or p_height_cm<0 then raise exception 'Invalid verified weight or dimensions'; end if;
 
   v_declared_quote:=public.calculate_air_quote(
-    s.origin_iata,s.destination_iata,coalesce(s.declared_weight_kg,s.declared_chargeable_weight_kg),
-    coalesce(s.declared_length_cm,0),coalesce(s.declared_width_cm,0),coalesce(s.declared_height_cm,0),s.carrier_id,'{}'::uuid[]
+     s.origin_iata,s.destination_iata,coalesce(s.declared_chargeable_weight_kg,s.declared_weight_kg),
+    0,0,0,s.carrier_id,'{}'::uuid[]
   );
   v_verified_quote:=public.calculate_air_quote(
     s.origin_iata,s.destination_iata,p_verified_weight_kg,p_length_cm,p_width_cm,p_height_cm,s.carrier_id,'{}'::uuid[]
@@ -536,17 +536,18 @@ begin
   v_declared_total:=(v_declared_quote->>'total_ngn')::numeric;
   v_verified_total:=(v_verified_quote->>'total_ngn')::numeric;
   v_adjustment:=greatest(0,round(v_verified_total-v_declared_total,2));
+  v_discrepancy:=(v_verified_quote->>'chargeable_weight_kg')::numeric > coalesce(s.declared_chargeable_weight_kg,s.declared_weight_kg);
 
   update public.shipments set
     verified_weight_kg=p_verified_weight_kg,verified_length_cm=p_length_cm,
     verified_width_cm=p_width_cm,verified_height_cm=p_height_cm,
     verified_chargeable_weight_kg=(v_verified_quote->>'chargeable_weight_kg')::numeric,
     adjustment_amount_ngn=v_adjustment,verified_by=auth.uid(),verified_at=now(),
-    cargo_status=case when v_adjustment>0 then 'held'::public.cargo_status else 'verified'::public.cargo_status end,
+    cargo_status=case when v_discrepancy then 'held'::public.cargo_status else 'verified'::public.cargo_status end,
     updated_at=now()
   where id=s.id;
 
-  if v_adjustment>0 then
+  if v_discrepancy then
     v_invoice_number:='ADJ-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
     insert into public.shipment_adjustment_invoices(shipment_id,invoice_number,declared_quote_ngn,verified_quote_ngn,amount_ngn)
     values(s.id,v_invoice_number,v_declared_total,v_verified_total,v_adjustment)
@@ -558,7 +559,7 @@ begin
     'verified_chargeable_weight_kg',(v_verified_quote->>'chargeable_weight_kg')::numeric,
     'declared_quote_ngn',v_declared_total,'verified_quote_ngn',v_verified_total,
     'adjustment_amount_ngn',v_adjustment,'invoice_id',v_invoice_id,
-    'invoice_number',v_invoice_number,'status',case when v_adjustment>0 then 'held' else 'verified' end
+    'invoice_number',v_invoice_number,'chargeable_discrepancy',v_discrepancy,'status',case when v_discrepancy then 'held' else 'verified' end
   );
 end $$;
 revoke all on function public.verify_shipment_cargo(uuid,numeric,numeric,numeric,numeric) from public,anon;
