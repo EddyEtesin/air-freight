@@ -95,7 +95,7 @@ export async function enrollStaffAuthenticator(): Promise<
     return { ok: false, message: "We could not start authenticator setup. Please try again." };
   }
 
-  const qrCodeDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.totp.qr_code)}`;
+  const qrCodeDataUrl = `data:image/svg+xml;utf-8,${encodeURIComponent(data.totp.qr_code)}`;
 
   return {
     ok: true,
