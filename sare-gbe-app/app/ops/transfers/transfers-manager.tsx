@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo,useState,useTransition,type FormEvent } from "react";
+import Image from "next/image";
 import { Check,FileImage,FileText,Flag,Plus,Search,X } from "lucide-react";
 import { recordShipmentTransfer,reviewTransfer } from "./actions";
 
@@ -84,7 +85,7 @@ export default function TransfersManager({transfers,eligibleShipments,loadError}
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 p-4"><div><p className="font-mono text-xs font-semibold">{selected.transfer_ref}</p><p className="mt-1 text-sm text-slate-500">{selected.shipments?.awb??selected.waybill_id??"Waybill pending"} · {money(Number(selected.amount_ngn))}</p></div><button onClick={()=>setSelected(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div>
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_250px]">
-          <div className="min-h-72 rounded-lg bg-slate-100">{selected.receipt_url?(selected.receipt_path.toLowerCase().endsWith(".pdf")?<iframe title="Payment receipt" src={selected.receipt_url} className="h-[55vh] w-full rounded-lg"/>:<img src={selected.receipt_url} alt="Payment receipt" className="max-h-[55vh] w-full rounded-lg object-contain"/>):<div className="grid h-72 place-items-center text-sm text-slate-400"><FileImage size={26}/>Receipt preview unavailable</div>}</div>
+          <div className="min-h-72 rounded-lg bg-slate-100">{selected.receipt_url?(selected.receipt_path.toLowerCase().endsWith(".pdf")?<iframe title="Payment receipt" src={selected.receipt_url} className="h-[55vh] w-full rounded-lg"/>:<Image src={selected.receipt_url} alt="Payment receipt" width={1400} height={1000} unoptimized className="max-h-[55vh] w-full rounded-lg object-contain"/>):<div className="grid h-72 place-items-center text-sm text-slate-400"><FileImage size={26}/>Receipt preview unavailable</div>}</div>
           <div className="space-y-3"><div><p className="text-xs font-semibold text-slate-700">Transfer review</p><p className="mt-1 text-xs text-slate-500">Confirm the reference, amount and beneficiary evidence before approval.</p></div>
             <textarea rows={4} value={note} onChange={e=>setNote(e.target.value)} placeholder="Review note (optional)" className="w-full rounded-lg border border-slate-200 p-3 text-xs outline-none focus:border-amber-500"/>
             {(selected.status==="pending_review"||selected.status==="flagged")&&<div className="space-y-2"><button disabled={busy} onClick={()=>act(selected,"approve")} className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50"><Check size={14}/> Approve transfer</button><button disabled={busy} onClick={()=>act(selected,"flag")} className="flex w-full items-center justify-center gap-2 rounded-lg border border-orange-200 px-3 py-2.5 text-xs font-semibold text-orange-700 disabled:opacity-50"><Flag size={14}/> Flag for review</button><button disabled={busy} onClick={()=>act(selected,"reject")} className="w-full rounded-lg border border-red-200 px-3 py-2.5 text-xs font-semibold text-red-700 disabled:opacity-50">Reject receipt</button></div>}
