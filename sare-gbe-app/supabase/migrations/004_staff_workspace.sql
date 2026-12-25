@@ -331,6 +331,7 @@ begin
     where (rn=1 and min_weight_kg<>0)
        or (rn>1 and (prior_max is null or min_weight_kg<>prior_max))
        or (rn<total and max_weight_kg is null)
+       or (rn=total and max_weight_kg is not null)
        or (pricing_method not in ('flat_fee','base_plus_per_kg','straight_per_kg'))
        or (max_weight_kg is not null and max_weight_kg<=min_weight_kg)
   ) into v_bad;
@@ -485,6 +486,7 @@ begin
     where rc.origin_zone_id=v_zone_o and rc.destination_zone_id=v_zone_d and rc.is_active
       and rc.effective_from<=now() and (rc.effective_to is null or rc.effective_to>now())
     order by rc.effective_from desc limit 1;
+  if v_carrier is null then raise exception 'No active tariff and carrier are configured for this route'; end if;
 
   loop
     v_awb:='AWB-'||r.origin_iata||'-'||lpad((floor(random()*10000))::int::text,4,'0');
@@ -688,6 +690,7 @@ select
   (select count(*) from public.shipments s where s.cargo_status in ('awaiting_verification','held')) as pending_cargo_verification,
   (select count(*) from public.bank_transfers t where t.status in ('pending_review','flagged')) as unreconciled_transfers,
   (select coalesce(sum(p.amount_kobo)/100.0,0) from public.payments p where p.status='confirmed' and p.created_at>=date_trunc('day',now())) as todays_air_freight_revenue_ngn;
+grant select on public.dashboard_kpis_today to authenticated;
 
 -- RLS: reads are role-scoped. Mutations are performed by the SECURITY DEFINER RPCs above.
 do $$ declare t text; begin
