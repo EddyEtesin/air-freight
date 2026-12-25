@@ -11,7 +11,14 @@ import {
 import { canAccessCustomerWorkspace } from "@/lib/workspace-access.mjs";
 
 const POLICY_VERSION = "weight-adjustment-v1";
-const OPTIONAL_SERVICE_CODES = ["pickup", "delivery", "insurance", "fragile", "perishable", "lithium_battery"];
+const OPTIONAL_SERVICE_FIELDS = [
+  { code: "pickup", field: "pickup" },
+  { code: "delivery", field: "delivery" },
+  { code: "insurance", field: "insure" },
+  { code: "fragile", field: "fragile" },
+  { code: "perishable", field: "perishable" },
+  { code: "lithium_battery", field: "lithium_battery" },
+];
 
 export type InstantQuoteResult =
   | { success: false; message: string }
@@ -52,7 +59,7 @@ export async function createInstantQuote(input: unknown): Promise<InstantQuoteRe
 
   const request = parsed.data;
   const raw = input as Record<string, unknown>;
-  const selectedServices = OPTIONAL_SERVICE_CODES.filter((code) => raw[code] === "on");
+  const selectedServices = OPTIONAL_SERVICE_FIELDS.filter(({ field }) => raw[field] === "on").map(({ code }) => code);
 
   const db = supabaseAdmin();
   const today = new Date().toISOString().slice(0, 10);
