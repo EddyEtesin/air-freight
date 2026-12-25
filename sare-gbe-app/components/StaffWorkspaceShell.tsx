@@ -18,7 +18,7 @@ const tabs=[
 
 export default function StaffWorkspaceShell({children,role="ops_agent"}:{children:React.ReactNode;role?:Role}){
   const pathname=usePathname();
-  const visibleTabs=tabs.filter(tab=>tab.roles.includes(role));
+  const visibleTabs=tabs.filter(tab=>tab.roles.some(allowedRole=>allowedRole===role));
   return <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
     <header className="sticky top-0 z-30 border-b border-slate-800/70 bg-[#0B132B] text-white shadow-sm">
       <div className="mx-auto flex h-14 max-w-[1600px] items-center px-5 lg:px-8">
