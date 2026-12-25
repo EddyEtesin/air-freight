@@ -1,0 +1,227 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { supabaseServer } from "@/lib/supabase";
+import { supabaseAdmin } from "@/lib/admin";
+import { HUBS } from "@/lib/validations";
+
+const codeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,20}$/);
+const money = z.coerce.number().min(0).max(100_000_000);
+
+async function authorisedTariffEditor() {
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/staff/sign-in");
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!profile || !["pricing_desk", "admin"].includes(profile.role)) redirect("/ops");
+  const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (assurance?.currentLevel !== "aal2") redirect("/staff/mfa");
+  return { user, db: supabaseAdmin() };
+}
+
+function back(message: string): never {
+  redirect("/ops/tariffs?message=" + encodeURIComponent(message));
+}
+
+export async function saveZone(form: FormData) {
+  await authorisedTariffEditor();
+  const parsed = z.object({
+    code: codeSchema,
+    name: z.string().trim().min(2).max(80),
+  }).safeParse({ code: form.get("code"), name: form.get("name") });
+  if (!parsed.success) back("Enter a valid zone code and name.");
+  const { db } = await authorisedTariffEditor();
+  const { error } = await db.from("air_freight_zones").upsert(
+    { ...parsed.data, active: true },
+    { onConflict: "code" },
+  );
+  if (error) {
+    console.error("Tariff zone save failed:", error.message);
+    back("Could not save the zone.");
+  }
+  back("Zone saved.");
+}
+
+export async function saveCarrier(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const parsed = z.object({
+    code: codeSchema,
+    name: z.string().trim().min(2).max(100),
+    volumetric_divisor: z.coerce.number().int().refine((v) => v === 5000 || v === 6000),
+    minimum_billable_kg: z.coerce.number().positive().max(10000),
+    rounding_increment_kg: z.coerce.number().positive().max(1000),
+  }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) back("Check the carrier details and weight settings.");
+  const { error } = await db.from("air_freight_carriers").upsert(
+    { ...parsed.data, active: true },
+    { onConflict: "code" },
+  );
+  if (error) {
+    console.error("Air carrier save failed:", error.message);
+    back("Could not save the air carrier.");
+  }
+  back("Air carrier saved.");
+}
+
+export async function mapHubToZone(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const parsed = z.object({
+    hub_code: z.enum(HUBS),
+    zone_code: codeSchema,
+  }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) back("Choose a valid hub and zone.");
+  const { error } = await db.from("air_freight_hubs").upsert(parsed.data, { onConflict: "hub_code" });
+  if (error) {
+    console.error("Hub zone mapping failed:", error.message);
+    back("Could not assign the hub to that zone. Make sure the zone exists.");
+  }
+  back("Hub zone mapping saved.");
+}
+
+export async function saveRateCard(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const parsed = z.object({
+    origin_zone_code: codeSchema,
+    destination_zone_code: codeSchema,
+    carrier_id: z.string().uuid(),
+    vat_rate_percent: z.coerce.number().min(0).max(100),
+    quote_valid_hours: z.coerce.number().int().min(1).max(168),
+    effective_from: z.string().date(),
+    effective_to: z.union([z.string().date(), z.literal("")]).optional(),
+    is_default: z.enum(["on"]).optional(),
+  }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) back("Check the rate card details.");
+  const { effective_to, ...values } = parsed.data;
+  const { error } = await db.from("air_freight_rate_cards").upsert({
+    ...values,
+    effective_to: effective_to || null,
+    is_default: Boolean(values.is_default),
+    currency: "NGN",
+    active: false,
+  }, {
+    onConflict: "origin_zone_code,destination_zone_code,carrier_id,effective_from",
+  });
+  if (error) {
+    console.error("Rate card save failed:", error.message);
+    back("Could not save the rate card. Check that the zone and carrier exist and that no duplicate default is configured.");
+  }
+  back("Rate card saved as inactive. Add its weight brackets and surcharges, then activate it.");
+}
+
+export async function saveWeightBracket(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const maximumRaw = String(form.get("maximum_kg") ?? "").trim();
+  const parsed = z.object({
+    rate_card_id: z.string().uuid(),
+    minimum_kg: z.coerce.number().min(0).max(100000),
+    maximum_kg: z.union([z.coerce.number().min(0).max(100000), z.null()]),
+    pricing_model: z.enum(["fixed", "base_plus_per_kg", "per_kg"]),
+    fixed_fee_ngn: z.union([money, z.null()]),
+    base_fee_ngn: z.union([money, z.null()]),
+    rate_per_kg_ngn: z.union([money, z.null()]),
+  }).superRefine((value, ctx) => {
+    if (value.maximum_kg !== null && value.maximum_kg < value.minimum_kg) {
+      ctx.addIssue({ code: "custom", path: ["maximum_kg"], message: "Maximum weight must be at least the minimum." });
+    }
+    if (value.pricing_model === "fixed" && value.fixed_fee_ngn === null) {
+      ctx.addIssue({ code: "custom", path: ["fixed_fee_ngn"], message: "Enter the fixed fee." });
+    }
+    if (value.pricing_model === "base_plus_per_kg" && (value.base_fee_ngn === null || value.rate_per_kg_ngn === null)) {
+      ctx.addIssue({ code: "custom", path: ["base_fee_ngn"], message: "Enter the base fee and per-kg rate." });
+    }
+    if (value.pricing_model === "per_kg" && value.rate_per_kg_ngn === null) {
+      ctx.addIssue({ code: "custom", path: ["rate_per_kg_ngn"], message: "Enter the per-kg rate." });
+    }
+  }).safeParse({
+    rate_card_id: form.get("rate_card_id"),
+    minimum_kg: form.get("minimum_kg"),
+    maximum_kg: maximumRaw === "" ? null : maximumRaw,
+    pricing_model: form.get("pricing_model"),
+    fixed_fee_ngn: String(form.get("fixed_fee_ngn") ?? "").trim() === "" ? null : form.get("fixed_fee_ngn"),
+    base_fee_ngn: String(form.get("base_fee_ngn") ?? "").trim() === "" ? null : form.get("base_fee_ngn"),
+    rate_per_kg_ngn: String(form.get("rate_per_kg_ngn") ?? "").trim() === "" ? null : form.get("rate_per_kg_ngn"),
+  });
+  if (!parsed.success) back("Check the weight bracket and its pricing values.");
+
+  const { data: existing, error: lookupError } = await db.from("air_freight_weight_brackets")
+    .select("id, minimum_kg, maximum_kg")
+    .eq("rate_card_id", parsed.data.rate_card_id)
+    .eq("active", true);
+  if (lookupError) back("Could not check existing weight brackets.");
+
+  const overlaps = (existing ?? []).some((row) => {
+    const otherMax = row.maximum_kg == null ? Number.POSITIVE_INFINITY : Number(row.maximum_kg);
+    const newMax = parsed.data.maximum_kg == null ? Number.POSITIVE_INFINITY : parsed.data.maximum_kg;
+    return Number(row.minimum_kg) <= newMax && parsed.data.minimum_kg <= otherMax;
+  });
+  if (overlaps) back("This weight bracket overlaps an existing active bracket. Adjust the weight limits first.");
+
+  const { error } = await db.from("air_freight_weight_brackets").insert({
+    ...parsed.data,
+    active: true,
+  });
+  if (error) {
+    console.error("Weight bracket save failed:", error.message);
+    back("Could not save the weight bracket.");
+  }
+  back("Weight bracket saved.");
+}
+
+export async function saveSurcharge(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const parsed = z.object({
+    rate_card_id: z.string().uuid(),
+    code: z.enum(["documentation", "handling", "pickup", "delivery", "insurance", "fragile", "perishable", "lithium_battery", "other"]),
+    label: z.string().trim().min(2).max(100),
+    calculation_method: z.enum(["fixed", "per_kg", "percentage"]),
+    amount: money,
+    optional: z.enum(["on"]).optional(),
+    vat_applicable: z.enum(["on"]).optional(),
+  }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) back("Check the surcharge details.");
+  const { error } = await db.from("air_freight_surcharges").upsert({
+    ...parsed.data,
+    optional: Boolean(parsed.data.optional),
+    vat_applicable: Boolean(parsed.data.vat_applicable),
+    active: true,
+  }, { onConflict: "rate_card_id,code" });
+  if (error) {
+    console.error("Surcharge save failed:", error.message);
+    back("Could not save the surcharge.");
+  }
+  back("Surcharge saved.");
+}
+
+export async function activateRateCard(form: FormData) {
+  const { db } = await authorisedTariffEditor();
+  const id = z.string().uuid().safeParse(form.get("id"));
+  if (!id.success) back("Invalid rate card.");
+  const { data: card, error: cardError } = await db.from("air_freight_rate_cards")
+    .select("id, origin_zone_code, destination_zone_code, carrier_id, effective_from, effective_to")
+    .eq("id", id.data)
+    .single();
+  if (cardError || !card) back("Rate card not found.");
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (card.effective_from > today || (card.effective_to && card.effective_to < today)) {
+    back("This rate card is outside its effective dates.");
+  }
+
+  const [carrier, brackets, originHubs, destinationHubs] = await Promise.all([
+    db.from("air_freight_carriers").select("id").eq("id", card.carrier_id).eq("active", true).single(),
+    db.from("air_freight_weight_brackets").select("id").eq("rate_card_id", card.id).eq("active", true),
+    db.from("air_freight_hubs").select("hub_code").eq("zone_code", card.origin_zone_code),
+    db.from("air_freight_hubs").select("hub_code").eq("zone_code", card.destination_zone_code),
+  ]);
+  if (!carrier.data) back("Activate the carrier before activating this rate card.");
+  if (!brackets.data?.length) back("Add at least one active weight bracket before activating this rate card.");
+  if (!originHubs.data?.length || !destinationHubs.data?.length) back("Assign at least one airport hub to both zones.");
+
+  const { error } = await db.from("air_freight_rate_cards").update({ active: true }).eq("id", card.id);
+  if (error) {
+    console.error("Rate card activation failed:", error.message);
+    back("Could not activate this rate card. Check whether another default rate card already exists for this zone pair.");
+  }
+  back("Rate card is active. Customers can now receive instant quotations for routes in these zones.");
+}
