@@ -64,7 +64,7 @@ export async function updateShipment(form: FormData) {
     uploaded = true;
   }
 
-  const { error } = await db.rpc("update_shipment_status", {
+  const { error } = await db.rpc("update_shipment_status_with_audit_actor", {
     p_rfq: id,
     p_actor: user.id,
     p_status: status,
