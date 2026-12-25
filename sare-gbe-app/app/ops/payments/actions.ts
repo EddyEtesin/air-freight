@@ -36,7 +36,7 @@ export async function review(form: FormData) {
   }
 
   if (input.data.decision === "confirm") {
-    const { data: awb, error } = await db.rpc("confirm_payment", {
+    const { data: awb, error } = await db.rpc("confirm_payment_with_audit_actor", {
       p_reference: payment.gateway_reference,
       p_amount: payment.amount_kobo,
       p_actor: user.id,
@@ -52,7 +52,7 @@ export async function review(form: FormData) {
     ));
   }
 
-  const { error } = await db.rpc("reject_bank_transfer", {
+  const { error } = await db.rpc("reject_bank_transfer_with_audit_actor", {
     p_payment: payment.id,
     p_actor: user.id,
   });
