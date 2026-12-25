@@ -45,4 +45,28 @@ begin
   if not found then raise exception 'Transfer not found or already reviewed'; end if;
 end $$;
 
+create or replace view public.dashboard_route_activity_7d as
+select
+  s.origin_iata,
+  s.destination_iata,
+  count(*)::integer as shipment_count,
+  coalesce(sum(
+    case when s.rfq_id is not null then (
+      select coalesce(sum(p.amount_kobo),0)/100.0
+      from public.payments p
+      where p.rfq_id=s.rfq_id and p.status='confirmed' and p.created_at>=now()-interval '7 days'
+    ) else (
+      select coalesce(sum(t.amount_ngn),0)
+      from public.bank_transfers t
+      where t.shipment_id=s.id and t.status='matched' and t.created_at>=now()-interval '7 days'
+    ) end
+  ),0) as revenue_ngn
+from public.shipments s
+where s.created_at>=now()-interval '7 days'
+  and s.origin_iata is not null and s.destination_iata is not null
+group by s.origin_iata,s.destination_iata;
+
+grant select on public.dashboard_route_activity_7d to authenticated;
+
 commit;
+
