@@ -11,6 +11,13 @@ const paymentReferenceEvent = z.object({
   reference: z.string().min(1),
 });
 
+const refundEvent = z.object({
+  refund_reference: z.string().nullable().optional(),
+  transaction_reference: z.string().min(1),
+  amount: z.union([z.string(), z.number()]),
+  currency: z.string().optional(),
+});
+
 const successfulCharge = z.object({
   reference: z.string().min(1),
   amount: z.number().int().nonnegative(),
@@ -63,6 +70,37 @@ export async function POST(request: Request) {
       return new Response("payment update failed", { status: 500 });
     }
 
+    return new Response("ok");
+  }
+
+  const refundStatuses: Record<string, string> = {
+    "refund.pending": "pending",
+    "refund.processing": "processing",
+    "refund.processed": "processed",
+    "refund.failed": "failed",
+    "refund.needs-attention": "needs_attention",
+  };
+
+  const refundStatus = refundStatuses[envelope.data.event];
+  if (refundStatus) {
+    const parsedRefund = refundEvent.safeParse(envelope.data.data);
+    if (!parsedRefund.success) return new Response("invalid refund event", { status: 400 });
+    const refund = parsedRefund.data;
+    const amount = Number(refund.amount);
+    if (!Number.isSafeInteger(amount) || amount <= 0 || (refund.currency && refund.currency !== "NGN")) {
+      return new Response("invalid refund amount or currency", { status: 400 });
+    }
+
+    const { error } = await supabaseAdmin().rpc("update_weight_adjustment_refund_status", {
+      p_refund_reference: refund.refund_reference ?? null,
+      p_transaction_reference: refund.transaction_reference,
+      p_status: refundStatus,
+      p_amount_kobo: amount,
+    });
+    if (error) {
+      console.error("Could not update Paystack weight adjustment refund:", refund.refund_reference, error.message);
+      return new Response("refund update failed", { status: 500 });
+    }
     return new Response("ok");
   }
 
