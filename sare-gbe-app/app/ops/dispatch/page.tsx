@@ -3,7 +3,6 @@ import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { updateShipment } from "./actions";
 
-type Params = Promise<{ message?: string }>;
 const nextStatus: Record<string, string> = {
   PAID_AND_BOOKED: "RECEIVED_TERMINAL",
   RECEIVED_TERMINAL: "SCREENED_MANIFESTED",
@@ -14,9 +13,8 @@ const nextStatus: Record<string, string> = {
 };
 const label = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
 
-async function Queue({ searchParams }: { searchParams: Params }) {
+async function Queue() {
   await connection();
-  const { message } = await searchParams;
   const supabase = await supabaseServer();
   const { data, error } = await supabase.from("rfqs")
     .select("id, origin, destination, status, shipments(awb, flight_number)")
@@ -28,7 +26,6 @@ async function Queue({ searchParams }: { searchParams: Params }) {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div><h1 className="text-2xl font-bold">Dispatch and shipment handling</h1><p className="text-sm text-slate-600">Record each operational milestone in sequence.</p></div>
-      {message && <p role="status" className="rounded-md bg-amber-50 p-3 text-sm">{message}</p>}
       {!data?.length && <p className="rounded-lg border bg-white p-5">No shipments are waiting for an operational update.</p>}
       {data?.map((row) => {
         const shipment = Array.isArray(row.shipments) ? row.shipments[0] : row.shipments;
@@ -62,6 +59,6 @@ async function Queue({ searchParams }: { searchParams: Params }) {
   );
 }
 
-export default function Dispatch({ searchParams }: { searchParams: Params }) {
-  return <Suspense fallback={<p>Loading dispatch queue...</p>}><Queue searchParams={searchParams} /></Suspense>;
+export default function Dispatch() {
+  return <Suspense fallback={<p>Loading dispatch queue...</p>}><Queue /></Suspense>;
 }
