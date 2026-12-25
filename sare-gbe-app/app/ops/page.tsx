@@ -63,9 +63,9 @@ async function OperationsContent() {
 
   const metrics = [
     {
-      label: "Requests awaiting pricing",
+      label: "Legacy requests awaiting pricing",
       value: newRequests,
-      detail: "New freight requests for the pricing team",
+      detail: "Older requests created before automatic quotations",
       visible: Boolean(canPrice),
     },
     {
@@ -91,8 +91,8 @@ async function OperationsContent() {
   const workAreas = [
     canPrice && {
       href: "/ops/rfqs",
-      title: "Pricing desk",
-      description: "Review unusual freight requests and tariff exceptions.",
+      title: "Legacy quotation requests",
+      description: "Handle requests submitted before instant quotations were introduced.",
       icon: <ClipboardList size={20} aria-hidden="true" />,
     },
     canPrice && {
