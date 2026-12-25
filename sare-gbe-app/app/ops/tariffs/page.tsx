@@ -178,7 +178,6 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
           <h2 className="font-semibold">Configured weight brackets</h2>
           {bracketRows.map((bracket) => {
             const card = cardRows.find((item) => item.id === bracket.rate_card_id);
-            const carrier = card && carrierRows.find((item) => item.id === card.carrier_id);
             const formula = bracket.pricing_model === "fixed"
               ? `₦${Number(bracket.fixed_fee_ngn).toLocaleString("en-NG") } flat`
               : bracket.pricing_model === "base_plus_per_kg"
@@ -199,7 +198,7 @@ async function TariffManager({ searchParams }: { searchParams: Params }) {
       </section>
 
       <p className="rounded-lg bg-slate-50 p-4 text-xs leading-5 text-slate-600">
-        A route will not produce customer quotations until its hubs are assigned to zones, an active carrier and rate card exist, and an active weight bracket covers the customer's billable weight. Deactivating a tariff does not change quotations already issued.
+        A route will not produce customer quotations until its hubs are assigned to zones, an active carrier and rate card exist, and an active weight bracket covers the customer&apos;s billable weight. Deactivating a tariff does not change quotations already issued.
       </p>
     </div>
   );
