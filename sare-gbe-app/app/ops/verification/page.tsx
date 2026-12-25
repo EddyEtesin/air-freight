@@ -1,0 +1,15 @@
+import { supabaseServer } from "@/lib/supabase";
+import CargoVerificationManager from "./verification-manager";
+
+export const dynamic="force-dynamic";
+
+export default async function VerificationPage(){
+  const db=await supabaseServer();
+  const [{data:shipments,error},{data:{user}}]=await Promise.all([
+    db.from("shipments").select("id,awb,origin_iata,destination_iata,carrier_id,declared_weight_kg,declared_length_cm,declared_width_cm,declared_height_cm,declared_chargeable_weight_kg,verified_weight_kg,verified_length_cm,verified_width_cm,verified_height_cm,verified_chargeable_weight_kg,cargo_status,payment_status,adjustment_amount_ngn,shipment_adjustment_invoices(id,invoice_number,amount_ngn,status),carriers(name,code)")
+      .in("cargo_status",["awaiting_verification","held"]).order("created_at",{ascending:true}),
+    db.auth.getUser(),
+  ]);
+  const {data:profile}=user?await db.from("profiles").select("role").eq("id",user.id).single():{data:null};
+  return <CargoVerificationManager shipments={(shipments??[]) as never[]} canSettle={profile?.role==="finance"||profile?.role==="admin"} loadError={error?.message}/>;
+}
