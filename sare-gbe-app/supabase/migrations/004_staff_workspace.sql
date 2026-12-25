@@ -124,7 +124,7 @@ alter table public.shipments alter column id set not null;
 -- Make the shipment primary-key upgrade safe to rerun. Earlier partial
 -- executions may already have created tables whose foreign keys depend on the
 -- new shipments(id) primary key, so do not drop it when it is already correct.
-do $
+do $staff_pk$
 declare
   v_primary_key_name text;
   v_primary_key_columns text[];
@@ -148,10 +148,10 @@ begin
     alter table public.shipments add constraint shipments_pkey primary key (id);
   end if;
 end
-$;
+$staff_pk$;
 
 alter table public.shipments alter column rfq_id drop not null;
-do $
+do $staff_rfq$
 begin
   if not exists (
     select 1
@@ -163,7 +163,7 @@ begin
       add constraint shipments_rfq_id_unique unique (rfq_id);
   end if;
 end
-$;
+$staff_rfq$;
 
 alter table public.shipments
   add column if not exists origin_iata text references public.airport_hubs(iata_code),
