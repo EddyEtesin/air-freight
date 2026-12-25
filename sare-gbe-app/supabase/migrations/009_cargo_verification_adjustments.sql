@@ -903,3 +903,158 @@ grant execute on function public.confirm_paystack_payment(text,bigint,timestampt
 
 comment on table public.weight_adjustments is
   'One verified airport cargo measurement and final-price adjustment per instantly quoted RFQ. AWBs are issued only after the price difference is settled.';
+
+
+-- Prevent a second initial payment after the first estimated invoice is confirmed.
+create or replace function public.reserve_paystack_payment(
+  p_rfq uuid,
+  p_user uuid,
+  p_reference text
+)
+returns table(reference text, amount_kobo bigint, authorization_url text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rfq public.rfqs;
+  v_quote public.quotes;
+  v_payment public.payments;
+begin
+  select * into v_rfq
+  from public.rfqs
+  where id = p_rfq and shipper_id = p_user
+  for update;
+
+  if not found or v_rfq.status <> 'QUOTE_ACCEPTED' then
+    raise exception 'request is not awaiting payment';
+  end if;
+
+  if v_rfq.requires_weight_verification
+     and v_rfq.cargo_verification_status <> 'awaiting_payment' then
+    raise exception 'initial payment has already been completed or cargo verification has started';
+  end if;
+
+  if exists (
+    select 1 from public.payments
+    where rfq_id = p_rfq and payment_purpose = 'initial' and status = 'confirmed'
+  ) then
+    raise exception 'initial quotation payment is already confirmed';
+  end if;
+
+  select * into v_quote
+  from public.quotes
+  where rfq_id = p_rfq
+  order by created_at desc
+  limit 1
+  for update;
+
+  if v_quote.id is null or v_quote.valid_until <= now() then
+    raise exception 'quote expired or unavailable';
+  end if;
+
+  select * into v_payment
+  from public.payments
+  where rfq_id = p_rfq
+    and payment_purpose = 'initial'
+    and status = 'pending'
+  order by created_at desc
+  limit 1
+  for update;
+
+  if found then
+    if v_payment.method <> 'paystack' or v_payment.quote_id <> v_quote.id then
+      raise exception 'another initial payment is awaiting verification';
+    end if;
+    return query select v_payment.gateway_reference, v_payment.amount_kobo, v_payment.authorization_url;
+    return;
+  end if;
+
+  insert into public.payments (
+    rfq_id, quote_id, method, gateway_reference, amount_kobo, payment_purpose
+  ) values (
+    p_rfq, v_quote.id, 'paystack', p_reference, v_quote.total_kobo, 'initial'
+  );
+
+  return query select p_reference, v_quote.total_kobo, null::text;
+end;
+$$;
+
+revoke execute on function public.reserve_paystack_payment(uuid,uuid,text)
+  from public, anon, authenticated;
+grant execute on function public.reserve_paystack_payment(uuid,uuid,text)
+  to service_role;
+
+-- Apply the same single-initial-payment rule to bank transfers.
+create or replace function public.submit_transfer(
+  p_rfq uuid,
+  p_user uuid,
+  p_path text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rfq public.rfqs;
+  v_quote public.quotes;
+begin
+  select * into v_rfq
+  from public.rfqs
+  where id = p_rfq
+    and shipper_id = p_user
+    and status = 'QUOTE_ACCEPTED'
+  for update;
+
+  if not found then raise exception 'not awaiting payment'; end if;
+
+  if v_rfq.requires_weight_verification
+     and v_rfq.cargo_verification_status <> 'awaiting_payment' then
+    raise exception 'initial payment has already been completed or cargo verification has started';
+  end if;
+
+  if exists (
+    select 1 from public.payments
+    where rfq_id = p_rfq
+      and payment_purpose = 'initial'
+      and status in ('pending','confirmed')
+  ) then
+    raise exception 'an initial payment is already pending or confirmed';
+  end if;
+
+  if p_path is null or p_path not like p_user::text || '/' || p_rfq::text || '/%' then
+    raise exception 'invalid receipt path';
+  end if;
+
+  select * into v_quote
+  from public.quotes
+  where rfq_id = p_rfq
+  order by created_at desc
+  limit 1
+  for update;
+
+  if v_quote.id is null or v_quote.valid_until <= now() then
+    raise exception 'quote expired';
+  end if;
+
+  insert into public.payments (
+    rfq_id, quote_id, method, gateway_reference, amount_kobo, receipt_path, payment_purpose
+  ) values (
+    p_rfq, v_quote.id, 'bank_transfer', 'BT-' || gen_random_uuid(),
+    v_quote.total_kobo, p_path, 'initial'
+  );
+
+  update public.rfqs
+  set status = 'PAYMENT_VERIFYING'
+  where id = p_rfq;
+
+  insert into public.audit_logs (actor_id, action, entity_id, metadata)
+  values (p_user, 'transfer_submitted', p_rfq, jsonb_build_object('receipt_path', p_path));
+end;
+$$;
+
+revoke execute on function public.submit_transfer(uuid,uuid,text)
+  from public, anon, authenticated;
+grant execute on function public.submit_transfer(uuid,uuid,text)
+  to service_role;
