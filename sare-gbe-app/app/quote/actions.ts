@@ -3,11 +3,6 @@
 import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
 import { rfqSchema } from "@/lib/validations";
-import {
-  calculateAirFreightQuote,
-  calculateAirFreightWeights,
-  findWeightBracket,
-} from "@/lib/air-freight-pricing-core.mjs";
 import { canAccessCustomerWorkspace } from "@/lib/workspace-access.mjs";
 
 const POLICY_VERSION = "weight-adjustment-v1";
@@ -121,25 +116,61 @@ export async function createInstantQuote(input: unknown): Promise<InstantQuoteRe
     return { success: false, message: "One of the additional services selected is not available on this route. Remove it or contact our team." };
   }
 
-  let weights;
-  let selectedBracket;
-  let pricing;
-  try {
-    weights = calculateAirFreightWeights(request.items, carrier);
-    selectedBracket = findWeightBracket(brackets, weights.chargeable);
-    if (!selectedBracket) {
-      return { success: false, message: "Your shipment weight is outside the configured tariff brackets. Please contact our pricing team for a quotation." };
-    }
-    pricing = calculateAirFreightQuote({
-      chargeableKg: weights.chargeable,
-      bracket: selectedBracket,
-      surcharges,
-      selectedServices,
-      declaredValue: request.value ?? 0,
-      vatRatePercent: card.vat_rate_percent,
-    });
-  } catch (error) {
-    return { success: false, message: error instanceof Error ? error.message : "We could not calculate this quotation." };
+  const firstItem = request.items[0];
+  const actualKg = request.items.reduce((sum, item) => sum + Number(item.kg), 0);
+  const { data: calculationData, error: calculationError } = await db.rpc("calculate_air_quote", {
+    p_origin_iata: request.origin,
+    p_destination_iata: request.destination,
+    p_actual_weight_kg: actualKg,
+    p_length_cm: firstItem.l,
+    p_width_cm: firstItem.w,
+    p_height_cm: firstItem.h,
+    p_carrier_id: carrier.id,
+    p_selected_surcharges: selectedServices,
+    p_declared_value_ngn: request.value ?? 0,
+    p_pieces: firstItem.pcs,
+    p_items: request.items,
+  });
+
+  if (calculationError || !calculationData || typeof calculationData !== "object") {
+    console.error("Shared tariff calculation failed:", calculationError?.message);
+    return {
+      success: false,
+      message: calculationError?.message ?? "We could not calculate this quotation. Please check the route tariff and try again.",
+    };
+  }
+
+  const calculation = calculationData as {
+    actual_weight_kg: number;
+    volumetric_weight_kg: number;
+    chargeable_weight_kg: number;
+    weight_bracket: { id: string; name: string };
+    breakdown: Record<string, number>;
+    total_ngn: number;
+    total_kobo: number;
+    vat_rate_percent: number;
+  };
+
+  const weights = {
+    gross: Number(calculation.actual_weight_kg),
+    volumetric: Number(calculation.volumetric_weight_kg),
+    chargeable: Number(calculation.chargeable_weight_kg),
+  };
+  const selectedBracket = brackets.find((bracket) => bracket.id === calculation.weight_bracket?.id);
+
+  if (!selectedBracket) {
+    console.error("Shared tariff calculation returned an unknown weight bracket:", calculation.weight_bracket?.id);
+    return { success: false, message: "The selected weight bracket could not be matched to the saved tariff. Please contact our pricing team." };
+  }
+
+  const pricing = {
+    breakdown: calculation.breakdown,
+    total: Number(calculation.total_ngn),
+    totalKobo: Number(calculation.total_kobo),
+  };
+
+  if (!Number.isFinite(pricing.total) || !Number.isSafeInteger(pricing.totalKobo) || pricing.total <= 0 || pricing.totalKobo <= 0) {
+    return { success: false, message: "The tariff calculator returned an invalid quotation amount. Please contact our pricing team." };
   }
 
   const quoteSnapshot = {
