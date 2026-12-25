@@ -17,9 +17,12 @@ export async function acceptQuote(form: FormData) {
 
   const id = parsedId.data;
   const db = supabaseAdmin();
-  const { data: rfq } = await db.from("rfqs").select("id, status, archived_at")
+  const { data: rfq } = await db.from("rfqs").select("id, status, archived_at, weight_adjustment_policy_accepted_at, weight_adjustment_policy_version")
     .eq("id", id).eq("shipper_id", user.id).is("archived_at", null).single();
   if (!rfq || rfq.status !== "QUOTED") redirect("/dashboard?message=This quotation is no longer available");
+  if (!rfq.weight_adjustment_policy_accepted_at || rfq.weight_adjustment_policy_version !== "weight-adjustment-v1") {
+    redirect("/dashboard?message=Please return to the quotation form and accept the weight verification policy before paying.");
+  }
 
   const { data: quote } = await db.from("quotes").select("valid_until")
     .eq("rfq_id", id).order("created_at", { ascending: false }).limit(1).single();
