@@ -121,10 +121,49 @@ alter table public.shipments add column if not exists id uuid default gen_random
 update public.shipments set id = gen_random_uuid() where id is null;
 alter table public.shipments alter column id set default gen_random_uuid();
 alter table public.shipments alter column id set not null;
-alter table public.shipments drop constraint if exists shipments_pkey;
-alter table public.shipments add constraint shipments_pkey primary key (id);
+-- Make the shipment primary-key upgrade safe to rerun. Earlier partial
+-- executions may already have created tables whose foreign keys depend on the
+-- new shipments(id) primary key, so do not drop it when it is already correct.
+do $
+declare
+  v_primary_key_name text;
+  v_primary_key_columns text[];
+begin
+  select c.conname,
+         array_agg(a.attname::text order by key_col.ordinality)
+    into v_primary_key_name, v_primary_key_columns
+  from pg_constraint c
+  cross join lateral unnest(c.conkey) with ordinality as key_col(attnum, ordinality)
+  join pg_attribute a
+    on a.attrelid = c.conrelid
+   and a.attnum = key_col.attnum
+  where c.conrelid = 'public.shipments'::regclass
+    and c.contype = 'p'
+  group by c.conname;
+
+  if v_primary_key_columns is distinct from array['id']::text[] then
+    if v_primary_key_name is not null then
+      execute format('alter table public.shipments drop constraint %I', v_primary_key_name);
+    end if;
+    alter table public.shipments add constraint shipments_pkey primary key (id);
+  end if;
+end
+$;
+
 alter table public.shipments alter column rfq_id drop not null;
-alter table public.shipments add constraint shipments_rfq_id_unique unique (rfq_id);
+do $
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.shipments'::regclass
+      and conname = 'shipments_rfq_id_unique'
+  ) then
+    alter table public.shipments
+      add constraint shipments_rfq_id_unique unique (rfq_id);
+  end if;
+end
+$;
 
 alter table public.shipments
   add column if not exists origin_iata text references public.airport_hubs(iata_code),
