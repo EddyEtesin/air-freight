@@ -39,6 +39,17 @@ begin
 end
 $profile_handle$;
 
+-- Extend database audit capture to adjustments and the manual request archive.
+drop trigger if exists audit_shipment_adjustment_invoices on public.shipment_adjustment_invoices;
+create trigger audit_shipment_adjustment_invoices
+after insert or update or delete on public.shipment_adjustment_invoices
+for each row execute function public.capture_row_audit();
+
+drop trigger if exists audit_legacy_requests on public.legacy_requests;
+create trigger audit_legacy_requests
+after insert or update or delete on public.legacy_requests
+for each row execute function public.capture_row_audit();
+
 -- Views must execute with the querying user's privileges so the underlying
 -- table RLS policies are respected for authenticated staff.
 create or replace view public.dashboard_kpis_today
