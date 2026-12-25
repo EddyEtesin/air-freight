@@ -6,7 +6,7 @@ import { Check,FileImage,FileText,Flag,Plus,Search,X } from "lucide-react";
 import { recordShipmentTransfer,reviewTransfer } from "./actions";
 
 type Transfer={id:string;shipment_id:string|null;transfer_ref:string;waybill_id:string|null;amount_ngn:number;receipt_path:string;receipt_url:string|null;status:"pending_review"|"matched"|"flagged"|"rejected";review_note:string|null;created_at:string;shipments:{awb:string;origin_iata:string|null;destination_iata:string|null}|null};
-type EligibleShipment={id:string;awb:string;origin_iata:string|null;destination_iata:string|null;payment_status:string};
+type EligibleShipment={id:string;awb:string;origin_iata:string|null;destination_iata:string|null;payment_status:string;quoted_amount_ngn:number|null};
 type Props={transfers:Transfer[];eligibleShipments:EligibleShipment[];loadError?:string};
 const money=(n:number)=>"₦"+n.toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
 const filters=[["all","All"],["pending_review","Pending review"],["matched","Matched"],["flagged","Flagged"],["rejected","Rejected"]] as const;
@@ -71,11 +71,11 @@ export default function TransfersManager({transfers,eligibleShipments,loadError}
       <div className="h-full w-full max-w-md overflow-y-auto bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 p-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-amber-600">Manual reconciliation</p><h2 className="mt-1 text-lg font-bold">Record shipment transfer</h2></div><button onClick={()=>setRecordOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div>
         <form onSubmit={submitRecord} className="space-y-4 p-5">
-          <label className="block text-xs font-semibold text-slate-600">Shipment / AWB<select required name="shipment_id" className={input} value={recordDefaults.shipment_id} onChange={e=>setRecordDefaults({...recordDefaults,shipment_id:e.target.value})}><option value="">Select shipment</option>{eligibleShipments.map(s=><option key={s.id} value={s.id}>{s.awb} · {s.origin_iata??"—"} → {s.destination_iata??"—"}</option>)}</select></label>
+          <label className="block text-xs font-semibold text-slate-600">Shipment / AWB<select required name="shipment_id" className={input} value={recordDefaults.shipment_id} onChange={e=>{const chosen=eligibleShipments.find(s=>s.id===e.target.value);setRecordDefaults({...recordDefaults,shipment_id:e.target.value,amount_ngn:chosen?.quoted_amount_ngn==null?"":String(chosen.quoted_amount_ngn)});}}><option value="">Select shipment</option>{eligibleShipments.map(s=><option key={s.id} value={s.id}>{s.awb} · {s.origin_iata??"—"} → {s.destination_iata??"—"}</option>)}</select></label>
           <label className="block text-xs font-semibold text-slate-600">Bank transfer reference<input required name="transfer_ref" className={input} value={recordDefaults.transfer_ref} onChange={e=>setRecordDefaults({...recordDefaults,transfer_ref:e.target.value.toUpperCase()})} placeholder="BANK-REF-001"/></label>
           <label className="block text-xs font-semibold text-slate-600">Amount received (₦)<input required min="0.01" step="0.01" type="number" name="amount_ngn" className={input} value={recordDefaults.amount_ngn} onChange={e=>setRecordDefaults({...recordDefaults,amount_ngn:e.target.value})}/></label>
           <label className="block text-xs font-semibold text-slate-600">Receipt evidence<input required name="receipt" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="mt-2 block w-full rounded-lg border border-slate-200 p-2 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold"/></label>
-          <p className="text-[11px] leading-5 text-slate-400">PDF, JPG or PNG, maximum 8 MB. The shipment remains unpaid until this receipt is approved.</p>
+          <p className="text-[11px] leading-5 text-slate-400">PDF, JPG or PNG, maximum 8 MB. Amount must match the stored shipment quote. The shipment remains unpaid until approval.</p>
           <button disabled={busy||!eligibleShipments.length} className="w-full rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-[#0B132B] disabled:opacity-50">{busy?"Recording transfer...":"Submit for finance review"}</button>
         </form>
       </div>
