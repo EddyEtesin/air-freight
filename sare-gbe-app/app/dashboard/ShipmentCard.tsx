@@ -33,7 +33,16 @@ type ShipmentRequest = {
     estimated_total_kobo: number;
     actual_total_kobo: number;
     verified_chargeable_kg: number;
-  }[];
+  } | {
+    id: string;
+    status: string;
+    adjustment_kobo: number;
+    refund_amount_kobo: number;
+    refund_status: string;
+    estimated_total_kobo: number;
+    actual_total_kobo: number;
+    verified_chargeable_kg: number;
+  }[] | null;
   quotes: Quote[];
   shipments: {
     awb: string;
