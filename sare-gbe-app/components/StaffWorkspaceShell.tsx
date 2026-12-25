@@ -28,8 +28,8 @@ export default function StaffWorkspaceShell({children,role="ops_agent"}:{childre
     </header>
     <nav className="sticky top-14 z-20 border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-[1600px] gap-1 overflow-x-auto px-5 lg:px-8">
-        {visibleTabs.map(({href,label,icon:Icon,exact})=>{
-          const active=exact?pathname===href:pathname===href||pathname.startsWith(href+"/");
+        {visibleTabs.map(({href,label,icon:Icon})=>{
+          const active=href==="/ops"?pathname===href:pathname===href||pathname.startsWith(href+"/");
           return <Link key={href} href={href} className={"relative flex shrink-0 items-center gap-2 px-3 py-4 text-[12px] font-semibold transition-colors "+(active?"text-slate-950":"text-slate-500 hover:text-slate-900")}><Icon size={15} strokeWidth={1.8}/>{label}{active&&<span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-amber-500"/>}</Link>;
         })}
       </div>
