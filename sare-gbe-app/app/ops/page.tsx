@@ -92,7 +92,13 @@ async function OperationsContent() {
     canPrice && {
       href: "/ops/rfqs",
       title: "Pricing desk",
-      description: "Review new freight requests and prepare quotations for customers.",
+      description: "Review unusual freight requests and tariff exceptions.",
+      icon: <ClipboardList size={20} aria-hidden="true" />,
+    },
+    canPrice && {
+      href: "/ops/tariffs",
+      title: "Tariff manager",
+      description: "Manage air carriers, route rates, weight brackets and service charges.",
       icon: <ClipboardList size={20} aria-hidden="true" />,
     },
     canFinance && {
