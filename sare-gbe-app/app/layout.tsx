@@ -5,7 +5,7 @@ import Header from "@/components/Header";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const jetBrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const jetBrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains" });
 
 export const metadata: Metadata = {
   title: "Sáré-gbé Express | Air Freight",
