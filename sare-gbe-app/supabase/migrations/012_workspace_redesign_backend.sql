@@ -642,14 +642,17 @@ grant execute on function public.dispatch_flight_manifest(uuid,uuid) to service_
 -- ---------------------------------------------------------------------------
 
 create or replace view public.dashboard_kpis_today
-with (security_invoker = true)
+with (security_invoker = false)
 as
 select
   (
     select count(*)::bigint
     from public.rfqs
     where archived_at is null
-      and status not in ('DELIVERED','DECLINED')
+      and status in (
+        'PAID_AND_BOOKED','RECEIVED_TERMINAL','SCREENED_MANIFESTED',
+        'DEPARTED_ORIGIN','ARRIVED_DESTINATION','OUT_FOR_DELIVERY'
+      )
   ) as active_shipments,
   (
     select count(*)::bigint
@@ -667,7 +670,7 @@ select
     select coalesce(sum(amount_kobo),0)::numeric / 100
     from public.payments
     where status = 'confirmed'
-      and payment_purpose = 'initial'
+      and payment_purpose in ('initial','weight_adjustment')
       and created_at >= ((date_trunc('day', now() at time zone 'Africa/Lagos')) at time zone 'Africa/Lagos')
       and created_at < (((date_trunc('day', now() at time zone 'Africa/Lagos') + interval '1 day')) at time zone 'Africa/Lagos')
   ) as air_freight_revenue_ngn;
@@ -675,7 +678,7 @@ select
 grant select on public.dashboard_kpis_today to authenticated;
 
 create or replace view public.dashboard_route_daily
-with (security_invoker = true)
+with (security_invoker = false)
 as
 select
   date_trunc('day', request.created_at at time zone 'Africa/Lagos')::date as service_day,
@@ -688,6 +691,11 @@ left join public.payments payment
   on payment.rfq_id = request.id
  and payment.payment_purpose = 'initial'
 where request.archived_at is null
+  and request.status in (
+    'PAID_AND_BOOKED','RECEIVED_TERMINAL','SCREENED_MANIFESTED',
+    'DEPARTED_ORIGIN','ARRIVED_DESTINATION','OUT_FOR_DELIVERY','DELIVERED'
+  )
+  and public.has_role('pricing_desk','ops_agent','finance','admin')
 group by 1,2,3;
 
 grant select on public.dashboard_route_daily to authenticated;
