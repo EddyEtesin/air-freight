@@ -36,3 +36,17 @@ export async function settleAdjustmentInvoice(invoiceId:string){
   revalidatePath("/ops/verification");revalidatePath("/ops/dispatch");
   return {success:true};
 }
+
+export async function assignCarrier(shipmentId:string,carrierId:string){
+  const parsed=z.object({shipmentId:z.string().uuid(),carrierId:z.string().uuid()}).safeParse({shipmentId,carrierId});
+  if(!parsed.success)return {error:"Choose a valid shipment and carrier."};
+  const db=await supabaseServer();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)return {error:"Your session has expired."};
+  const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).single();
+  if(!profile||!["ops_agent","admin"].includes(profile.role))return {error:"You do not have permission to assign carriers."};
+  const {error}=await db.rpc("assign_shipment_carrier",{p_shipment_id:shipmentId,p_carrier_id:carrierId});
+  if(error)return {error:error.message};
+  revalidatePath("/ops/verification");revalidatePath("/ops/dispatch");
+  return {success:true};
+}
