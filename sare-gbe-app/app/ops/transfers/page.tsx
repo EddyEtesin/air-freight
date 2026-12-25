@@ -1,10 +1,9 @@
+import { Suspense } from "react";
 import { supabaseServer } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/admin";
 import TransfersManager from "./transfers-manager";
 
-export const dynamic="force-dynamic";
-
-export default async function TransfersPage(){
+async function TransfersContent(){
   const db=await supabaseServer();
   const [{data,error},{data:shipmentRows}] = await Promise.all([
     db.from("bank_transfers")
@@ -22,4 +21,8 @@ export default async function TransfersPage(){
     return {...row,receipt_url:primary.data?.signedUrl??legacy?.data?.signedUrl??null};
   }));
   return <TransfersManager transfers={rows as never[]} eligibleShipments={eligibleShipments??[]} loadError={error?.message}/>;
+}
+
+export default function TransfersPage(){
+  return <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Loading operations data...</div>}><TransfersContent/></Suspense>;
 }
