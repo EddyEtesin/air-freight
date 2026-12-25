@@ -8,6 +8,7 @@ import SignOutButton from "@/components/SignOutButton";
 type Role="shipper"|"pricing_desk"|"ops_agent"|"finance"|"admin";
 const tabs=[
   {href:"/ops",label:"Overview",icon:LayoutDashboard,exact:true,roles:["pricing_desk","ops_agent","finance","admin"]},
+  {href:"/ops/rfqs",label:"RFQ pricing",icon:FileClock,roles:["pricing_desk","admin"]},
   {href:"/ops/legacy",label:"Legacy requests",icon:FileClock,roles:["pricing_desk","admin"]},
   {href:"/ops/tariffs",label:"Tariff manager",icon:BadgeDollarSign,roles:["pricing_desk","admin"]},
   {href:"/ops/transfers",label:"Bank transfers",icon:ArrowRightLeft,roles:["finance","admin"]},
