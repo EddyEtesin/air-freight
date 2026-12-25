@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import {
-  ArrowUpRight, ClipboardList, CreditCard, Plane, ShieldCheck,
+  ArrowUpRight, ClipboardList, CreditCard, Plane, ShieldCheck, type LucideIcon,
   PackageCheck, Scale, Wallet, TrendingUp, Clock3,
 } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase";
@@ -117,7 +117,7 @@ async function OperationsContent() {
     canDispatch && { href:"/ops/verification", title:"Cargo verification", desc:"Record actual terminal weight and dimensions.", icon:Scale },
     canDispatch && { href:"/ops/dispatch", title:"Flight dispatch", desc:"Prepare manifests and record shipment movement.", icon:Plane },
     role === "admin" && { href:"/ops/audit", title:"Audit logs", desc:"Review immutable staff and system events.", icon:ShieldCheck },
-  ].filter((item): item is NonNullable<typeof item> => Boolean(item));
+  ].filter((item): item is { href: string; title: string; desc: string; icon: LucideIcon } => Boolean(item));
 
   return (
     <div className="space-y-7">
