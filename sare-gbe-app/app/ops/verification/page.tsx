@@ -3,14 +3,12 @@ import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { verifyCargoWeight } from "./actions";
 
-type Params = Promise<{ message?: string }>;
 type CargoItem = { pcs: number; l: number; w: number; h: number; kg: number };
 
 const fieldClass = "mt-1 w-full rounded-md border border-slate-300 bg-white p-2.5 text-sm";
 
-async function VerificationQueue({ searchParams }: { searchParams: Params }) {
+async function VerificationQueue() {
   await connection();
-  const { message } = await searchParams;
   const supabase = await supabaseServer();
   const { data, error } = await supabase.from("rfqs")
     .select("id, origin, destination, contact_email, contact_phone, chargeable_kg, estimated_actual_kg, estimated_volumetric_kg, details, payments(method,status)")
@@ -34,8 +32,6 @@ async function VerificationQueue({ searchParams }: { searchParams: Params }) {
           These customers have paid their estimated air-freight quotation. Record the actual scale weight and package dimensions. The system will recalculate the final price and either request a balance, initiate a refund, or issue the AWB if the amount is unchanged.
         </p>
       </header>
-
-      {message && <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{message}</p>}
       {!data?.length && <p className="rounded-lg border border-slate-200 bg-white p-5 text-sm text-slate-600">No paid shipments are waiting for cargo verification.</p>}
 
       {data?.map((rfq) => {
@@ -108,6 +104,6 @@ async function VerificationQueue({ searchParams }: { searchParams: Params }) {
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Params }) {
-  return <Suspense fallback={<p>Loading cargo verification queue...</p>}><VerificationQueue searchParams={searchParams}/></Suspense>;
+export default function Page() {
+  return <Suspense fallback={<p>Loading cargo verification queue...</p>}><VerificationQueue /></Suspense>;
 }
