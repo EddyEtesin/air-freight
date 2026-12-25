@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Space_Grotesk, IBM_Plex_Mono } from "next/font/google";
-import Header from "@/components/Header";
+import GlobalHeader from "@/components/GlobalHeader";
 import "./globals.css";
 
 const space = Space_Grotesk({ subsets: ["latin"], variable: "--font-space" });
@@ -12,7 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${space.variable} ${mono.variable}`}>
       <body>
-        <Header />
+        <GlobalHeader />
         <main className="px-4 py-6">{children}</main>
       </body>
     </html>
