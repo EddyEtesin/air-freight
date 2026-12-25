@@ -1,13 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import {
   activateRateCard,
   deactivateTariffItem,
   deleteZone,
   mapHubToZone,
   removeHubAssignment,
-  renameWeightBracket,
   saveCarrier,
   saveRateCard,
   saveSurcharge,
@@ -57,11 +56,11 @@ const badge = (active: boolean) => active
   ? "inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800"
   : "inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600";
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block text-xs font-medium text-slate-600">{label}{children}</label>;
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-8 text-center text-sm text-slate-500">{children}</div>;
 }
 
@@ -107,7 +106,7 @@ export default function TariffManagerWorkspace({
     ? surcharges.filter((charge) => charge.rate_card_id === simulatorCard.id && charge.active && charge.optional)
     : [];
 
-  function runSimulator(event: React.FormEvent<HTMLFormElement>) {
+  function runSimulator(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSimResult(null);
     startTransition(async () => {
