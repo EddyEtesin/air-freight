@@ -71,6 +71,19 @@ export async function recordAdjustmentInvoiceTransfer(form:FormData){
   return {success:true};
 }
 
+export async function settleAdjustmentInvoice(invoiceId:string){
+  if(!z.string().uuid().safeParse(invoiceId).success)return {error:"Invalid invoice."};
+  const db=await supabaseServer();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)return {error:"Your session has expired."};
+  const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).single();
+  if(!profile||!["finance","admin"].includes(profile.role))return {error:"Only finance staff can settle adjustment invoices."};
+  const {error}=await db.rpc("settle_adjustment_invoice",{p_invoice_id:invoiceId});
+  if(error)return {error:error.message};
+  revalidatePath("/ops/verification");revalidatePath("/ops/dispatch");revalidatePath("/ops");
+  return {success:true};
+}
+
 export async function assignCarrier(shipmentId:string,carrierId:string){
   const parsed=z.object({shipmentId:z.string().uuid(),carrierId:z.string().uuid()}).safeParse({shipmentId,carrierId});
   if(!parsed.success)return {error:"Choose a valid shipment and carrier."};
