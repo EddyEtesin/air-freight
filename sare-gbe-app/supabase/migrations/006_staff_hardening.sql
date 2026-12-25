@@ -3,6 +3,42 @@
 -- existing finance bank-transfer review queue.
 begin;
 
+-- Keep staff roster email addresses in profiles for secure administration.
+alter table public.profiles
+  add column if not exists email text;
+
+update public.profiles p
+set email=u.email
+from auth.users u
+where u.id=p.id and p.email is null;
+
+create or replace function public.handle_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  insert into public.profiles(id,email,full_name)
+  values(
+    new.id,
+    new.email,
+    nullif(new.raw_user_meta_data->>'full_name','')
+  )
+  on conflict(id) do update
+    set email=excluded.email,
+        full_name=coalesce(public.profiles.full_name,excluded.full_name);
+
+  if new.email_confirmed_at is not null then
+    update public.rfqs
+    set shipper_id=new.id
+    where shipper_id is null
+      and lower(contact_email)=lower(new.email);
+  end if;
+  return new;
+end
+$;
+
 -- Views must execute with the querying user's privileges so the underlying
 -- table RLS policies are respected for authenticated staff.
 create or replace view public.dashboard_kpis_today
