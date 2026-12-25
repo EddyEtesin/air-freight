@@ -29,6 +29,7 @@ export type InstantQuoteResult =
       totalNaira: number;
       totalKobo: number;
       chargeableKg: number;
+      weightBracketName: string;
       actualKg: number;
       volumetricKg: number;
       breakdown: Record<string, number>;
@@ -243,6 +244,7 @@ export async function createInstantQuote(input: unknown): Promise<InstantQuoteRe
     totalNaira: pricing.total,
     totalKobo: pricing.totalKobo,
     chargeableKg: weights.chargeable,
+    weightBracketName: String(selectedBracket.name ?? "Weight tier"),
     actualKg: weights.gross,
     volumetricKg: weights.volumetric,
     breakdown: pricing.breakdown,
