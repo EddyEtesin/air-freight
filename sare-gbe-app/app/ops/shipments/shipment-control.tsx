@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 import {
   AlertTriangle, ArrowRight, CheckCircle2, Clock3, FileCheck2,
@@ -159,6 +160,7 @@ function StatusPill({ status }: { status: string }) {
 export default function ShipmentControl({
   shipments, events, airports, canRecord, canOpenEvidence, initialAwb, loadError,
 }: Props) {
+  const router = useRouter();
   const [selectedId, setSelectedId] = useState(
     shipments.find((shipment) => shipment.awb.toLowerCase() === (initialAwb ?? "").toLowerCase())?.id ?? shipments[0]?.id ?? "",
   );
@@ -312,7 +314,7 @@ export default function ShipmentControl({
                 );
                 if (!match) {
                   if (/^[A-Z0-9-]{6,48}$/.test(scannedAwb)) {
-                    window.location.assign("/ops/shipments?awb=" + encodeURIComponent(scannedAwb));
+                    router.push("/ops/shipments?awb=" + encodeURIComponent(scannedAwb));
                     return;
                   }
                   setError("No shipment was found for that AWB. Check the barcode or QR value and try again.");
