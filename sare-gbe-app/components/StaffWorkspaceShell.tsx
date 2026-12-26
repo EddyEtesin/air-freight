@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity,ArrowRightLeft,BadgeDollarSign,ClipboardCheck,FileClock,LayoutDashboard,Plane,ScrollText,Users } from "lucide-react";
+import { Activity,ArrowRightLeft,BadgeDollarSign,Building2,ClipboardCheck,FileClock,LayoutDashboard,Plane,ScrollText,Users } from "lucide-react";
 import SignOutButton from "@/components/SignOutButton";
 
 type Role="shipper"|"pricing_desk"|"ops_agent"|"finance"|"admin";
@@ -11,6 +11,7 @@ const tabs=[
   {href:"/ops/rfqs",label:"RFQ pricing",icon:FileClock,roles:["pricing_desk","admin"]},
   {href:"/ops/legacy",label:"Legacy requests",icon:FileClock,roles:["pricing_desk","admin"]},
   {href:"/ops/tariffs",label:"Tariff manager",icon:BadgeDollarSign,roles:["pricing_desk","admin"]},
+  {href:"/ops/airlines",label:"Airline data",icon:Building2,roles:["pricing_desk","admin"]},
   {href:"/ops/transfers",label:"Bank transfers",icon:ArrowRightLeft,roles:["finance","admin"]},
   {href:"/ops/verification",label:"Cargo verification",icon:ClipboardCheck,roles:["ops_agent","finance","admin"]},
   {href:"/ops/dispatch",label:"Dispatch",icon:Plane,roles:["ops_agent","admin"]},
