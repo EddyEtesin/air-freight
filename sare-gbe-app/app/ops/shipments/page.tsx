@@ -7,6 +7,7 @@ import ShipmentControl from "./shipment-control";
 async function ShipmentControlContent({ searchParams }: { searchParams: Promise<{ awb?: string }> }) {
   await io();
   const { awb } = await searchParams;
+  const normalizedAwb = (awb ?? "").replace(/\s+/g, "").toUpperCase();
   const db = await supabaseServer();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login?next=%2Fops%2Fshipments");
@@ -31,7 +32,23 @@ async function ShipmentControlContent({ searchParams }: { searchParams: Promise<
       .order("iata_code"),
   ]);
 
-  const shipmentIds = (shipments ?? []).map((shipment) => shipment.id);
+  let shipmentRows = shipments ?? [];
+  let awbLookupError: string | null = null;
+  if (normalizedAwb && !shipmentRows.some((shipment) => shipment.awb.toUpperCase() === normalizedAwb)) {
+    const { data: scannedShipment, error: scannedShipmentError } = await db.from("shipments")
+      .select("id,awb,rfq_id,origin_iata,destination_iata,carrier_id,flight_number,manifest_id,cargo_status,payment_status,operational_status,recipient_name,created_at,updated_at,carriers(name,code),flight_manifests(manifest_number,flight_number,status,departure_at,actual_arrival_at)")
+      .eq("awb", normalizedAwb)
+      .maybeSingle();
+    if (scannedShipment) {
+      shipmentRows = [scannedShipment, ...shipmentRows];
+    } else if (scannedShipmentError) {
+      awbLookupError = scannedShipmentError.message;
+    } else {
+      awbLookupError = "No shipment was found for AWB " + normalizedAwb + ".";
+    }
+  }
+
+  const shipmentIds = shipmentRows.map((shipment) => shipment.id);
   const { data: events, error: eventError } = shipmentIds.length
     ? await db.from("shipment_events")
         .select("id,event_no,shipment_id,event_type,event_label,event_description,public_description,location_iata,location_name,occurred_at,recorded_at,actor_name,actor_role,from_party_type,from_party_name,to_party_type,to_party_name,custody_confirmed,cargo_condition,package_count,evidence_path,signature_path,public_visible,source")
@@ -40,7 +57,7 @@ async function ShipmentControlContent({ searchParams }: { searchParams: Promise<
         .limit(1500)
     : { data: [], error: null };
 
-  const loadError = shipmentError?.message ?? airportError?.message ?? eventError?.message;
+  const loadError = shipmentError?.message ?? airportError?.message ?? eventError?.message ?? awbLookupError;
   const safeEvents = (events ?? []).map((event) => ({
     ...event,
     has_evidence: Boolean(event.evidence_path),
@@ -51,12 +68,12 @@ async function ShipmentControlContent({ searchParams }: { searchParams: Promise<
 
   return (
     <ShipmentControl
-      shipments={(shipments ?? []) as never[]}
+      shipments={shipmentRows as never[]}
       events={safeEvents as never[]}
       airports={airports ?? []}
       canRecord={profile.role === "ops_agent" || profile.role === "admin"}
       canOpenEvidence={["ops_agent", "finance", "admin"].includes(profile.role)}
-      initialAwb={awb}
+      initialAwb={normalizedAwb}
       loadError={loadError}
     />
   );
