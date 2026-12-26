@@ -340,6 +340,8 @@ declare
   v_occurred_at timestamptz := now();
   v_actor_name text;
   v_actor_role text;
+  v_flight_number text;
+  v_manifest_number text;
   v_metadata jsonb := '{}'::jsonb;
 begin
   if tg_op='INSERT' then
@@ -384,24 +386,25 @@ begin
         v_internal := 'Cargo was assigned to a flight manifest.';
         v_public := 'Your cargo has been assigned to a flight.';
         select coalesce(mi.assigned_at,now()), fm.flight_number, fm.manifest_number
-          into v_occurred_at, v_metadata
+          into v_occurred_at, v_flight_number, v_manifest_number
         from public.manifest_items mi
         join public.flight_manifests fm on fm.id=mi.manifest_id
         where mi.shipment_id=new.id
         order by mi.assigned_at desc limit 1;
-        v_metadata := coalesce(v_metadata,'{}'::jsonb);
+        v_metadata := jsonb_build_object('flight_number',v_flight_number,'manifest_number',v_manifest_number);
       when 'in_transit' then
         v_event_type := 'flight_departed';
         v_label := 'Flight departed';
         v_internal := 'The assigned flight departed from the origin airport.';
         v_public := 'Your shipment is in transit to the destination airport.';
         select fm.dispatched_at, fm.flight_number, fm.manifest_number
-          into v_occurred_at, v_metadata
+          into v_occurred_at, v_flight_number, v_manifest_number
         from public.flight_manifests fm
         where fm.id=new.manifest_id;
         v_occurred_at := coalesce(v_occurred_at,now());
         v_metadata := jsonb_build_object(
-          'flight_number',v_metadata,
+          'flight_number',v_flight_number,
+          'manifest_number',v_manifest_number,
           'manifest_id',new.manifest_id
         );
       when 'arrived' then
@@ -410,11 +413,11 @@ begin
         v_internal := 'The assigned flight arrived at the destination airport.';
         v_public := 'Your shipment has arrived at the destination airport.';
         select fm.actual_arrival_at, fm.flight_number
-          into v_occurred_at, v_metadata
+          into v_occurred_at, v_flight_number
         from public.flight_manifests fm
         where fm.id=new.manifest_id;
         v_occurred_at := coalesce(v_occurred_at,now());
-        v_metadata := jsonb_build_object('flight_number',v_metadata);
+        v_metadata := jsonb_build_object('flight_number',v_flight_number);
       when 'delivered' then
         v_event_type := 'delivered';
         v_label := 'Shipment delivered';
@@ -512,7 +515,7 @@ begin
     raise exception 'Not authorised to record shipment events';
   end if;
 
-  if p_event_type not in (
+  if p_event_type is null or p_event_type not in (
     'cargo_received_origin','handover_to_airline','cargo_received_destination',
     'ready_for_collection','out_for_delivery','delivery_attempt_failed',
     'shipment_exception','exception_resolved','delivered'
@@ -559,7 +562,7 @@ begin
         raise exception 'Assign and manifest the shipment before recording airline handover';
       end if;
       if nullif(trim(p_from_party_name),'') is null
-         or nullif(trim(p_to_party_name),'')
+         or nullif(trim(p_to_party_name),'') is null
          or not coalesce(p_custody_confirmed,false) then
         raise exception 'Record both parties and confirm that the airline representative accepted custody';
       end if;
@@ -572,7 +575,7 @@ begin
         raise exception 'The flight must be marked as arrived before destination receipt';
       end if;
       if nullif(trim(p_from_party_name),'') is null
-         or nullif(trim(p_to_party_name),'')
+         or nullif(trim(p_to_party_name),'') is null
          or not coalesce(p_custody_confirmed,false) then
         raise exception 'Record both parties and confirm destination custody acceptance';
       end if;
