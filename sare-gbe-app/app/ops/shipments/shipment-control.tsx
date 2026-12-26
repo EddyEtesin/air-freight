@@ -55,6 +55,8 @@ type ShipmentEvent = {
   to_party_type: string | null;
   to_party_name: string | null;
   custody_confirmed: boolean;
+  cargo_condition: string | null;
+  package_count: number | null;
   has_evidence: boolean;
   has_signature: boolean;
   public_visible: boolean;
@@ -195,6 +197,7 @@ export default function ShipmentControl({
   const requiresCustody = eventType === "cargo_received_origin" || eventType === "handover_to_airline" || eventType === "cargo_received_destination";
   const requiresReceiver = ["cargo_received_origin", "out_for_delivery", "delivered"].includes(eventType);
   const requiresDescription = ["shipment_exception", "exception_resolved", "delivery_attempt_failed"].includes(eventType);
+  const requiresReceiptDetails = ["cargo_received_origin", "cargo_received_destination"].includes(eventType);
 
   function selectShipment(shipment: Shipment) {
     setSelectedId(shipment.id);
@@ -297,7 +300,31 @@ export default function ShipmentControl({
               <h2 className="text-sm font-bold text-slate-900">Shipment register</h2>
               <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">{filteredShipments.length}</span>
             </div>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search AWB, route or carrier" className={inputClass} />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                const scannedAwb = event.currentTarget.value.replace(/\s+/g, "").toUpperCase();
+                const match = shipments.find((shipment) =>
+                  shipment.awb.replace(/\s+/g, "").toUpperCase() === scannedAwb
+                );
+                if (!match) {
+                  setError("No shipment was found for that AWB. Check the barcode or QR value and try again.");
+                  return;
+                }
+                setStatusFilter("all");
+                setSearch(match.awb);
+                selectShipment(match);
+              }}
+              placeholder="Scan barcode / QR or search AWB"
+              aria-label="Scan barcode or QR code, or search by AWB"
+              className={inputClass}
+            />
+            <p className="text-[10px] text-slate-400">
+              USB and Bluetooth scanners that enter the AWB as keyboard text are supported. Press Enter to open the shipment.
+            </p>
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className={inputClass}>
               <option value="all">All operational statuses</option>
               {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -396,6 +423,13 @@ export default function ShipmentControl({
                         </div>
                         {event.location_name && <p className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-500"><MapPin size={11} />{event.location_name}{event.location_iata ? " · " + event.location_iata : ""}</p>}
                         {event.event_description && <p className="mt-2 text-xs leading-relaxed text-slate-600">{event.event_description}</p>}
+                        {(event.package_count !== null || event.cargo_condition) && (
+                          <p className="mt-2 text-[10px] text-slate-500">
+                            {event.package_count !== null ? event.package_count + " package(s)" : ""}
+                            {event.package_count !== null && event.cargo_condition ? " · " : ""}
+                            {event.cargo_condition ? "Condition: " + event.cargo_condition.replaceAll("_", " ") : ""}
+                          </p>
+                        )}
                         {event.public_description && event.public_visible && <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">Customer update: {event.public_description}</p>}
                         {(event.from_party_name || event.to_party_name) && (
                           <div className="mt-2 rounded-lg border border-slate-100 p-2.5">
@@ -507,6 +541,26 @@ export default function ShipmentControl({
                         <label className={labelClass}>Receiving organisation
                           <input name="to_party_type" defaultValue="Sáré-gbé origin terminal" className={inputClass} />
                         </label>
+                      )}
+
+                      {requiresReceiptDetails && (
+                        <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+                          <label className={labelClass}>Packages physically received
+                            <input required name="package_count" type="number" min="1" max="1000000" step="1" inputMode="numeric" className={inputClass} placeholder="Number of packages" />
+                          </label>
+                          <label className={labelClass}>Cargo condition at receipt
+                            <select required name="cargo_condition" defaultValue="" className={inputClass}>
+                              <option value="" disabled>Select condition</option>
+                              <option value="good">Good</option>
+                              <option value="damaged">Damaged</option>
+                              <option value="wet">Wet</option>
+                              <option value="tampered">Tampered</option>
+                              <option value="incomplete">Incomplete</option>
+                              <option value="other">Other</option>
+                              <option value="not_checked">Not checked</option>
+                            </select>
+                          </label>
+                        </div>
                       )}
 
                       {eventType === "shipment_exception" && (
