@@ -243,7 +243,9 @@ begin
       'flight_number',v_flight_number,
       'manifest_number',v_manifest_number,
       'recipient_name',case when v_event_type='delivered' then new.recipient_name end,
-      'delivery_evidence_path',case when v_event_type='delivered' then new.pod_path end
+      'delivery_evidence_path',case when v_event_type='delivered' then new.pod_path end,
+      'delivery_method',case when v_event_type='delivered' then nullif(current_setting('app.delivery_method',true),'') end,
+      'delivery_notes',case when v_event_type='delivered' then nullif(current_setting('app.delivery_notes',true),'') end
     )),
     case when v_event_type='flight_departed' then 'Origin cargo operations' end,
     case when v_event_type='flight_departed' then 'sare_gbe' end,
@@ -578,6 +580,9 @@ begin
   from public.airport_hubs h where h.iata_code=upper(p_location_iata) and h.is_active;
   if v_location_name is null then raise exception 'Select an active delivery location'; end if;
 
+  perform set_config('app.delivery_method',p_delivery_method,true);
+  perform set_config('app.delivery_notes',coalesce(nullif(trim(p_notes),''),''),true);
+
   update public.shipments
   set recipient_name=trim(p_recipient_name),
       pod_path=p_evidence_path,
@@ -601,28 +606,14 @@ begin
     values(s.rfq_id,'DELIVERED');
   end if;
 
-  select p.full_name,p.role::text into v_actor_name,v_actor_role
-  from public.profiles p where p.id=v_actor_id;
+  perform set_config('app.delivery_method','',true);
+  perform set_config('app.delivery_notes','',true);
 
-  insert into public.shipment_events(
-    shipment_id,event_type,description,public_description,location_iata,location_name,
-    occurred_at,actor_id,actor_name,actor_role,
-    from_party_name,from_party_type,to_party_name,to_party_type,
-    cargo_condition,evidence_path,public_visibility,event_source,metadata
-  ) values (
-    s.id,'delivered',
-    'Shipment released to ' || trim(p_recipient_name) || ' by ' ||
-      case when p_delivery_method='customer_collection' then 'customer collection' else 'door delivery' end ||
-      case when nullif(trim(p_notes),'') is not null then '. ' || trim(p_notes) else '' end,
-    case when p_delivery_method='customer_collection' then 'Your shipment was collected by the named recipient.'
-         else 'Your shipment was delivered to the named recipient.' end,
-    upper(p_location_iata),v_location_name,p_occurred_at,
-    v_actor_id,coalesce(v_actor_name,'Staff member'),v_actor_role,
-    'Sáré-gbé operations','sare_gbe',trim(p_recipient_name),'recipient',
-    'good',p_evidence_path,p_public_visibility,'staff',
-    jsonb_build_object('delivery_method',p_delivery_method,'signature_path',p_signature_path)
-  )
-  returning id into v_event_id;
+  select e.id into v_event_id
+  from public.shipment_events e
+  where e.shipment_id=s.id and e.event_type='delivered'
+  order by e.recorded_at desc
+  limit 1;
 
   return v_event_id;
 end
