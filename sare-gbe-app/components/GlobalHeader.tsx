@@ -10,6 +10,7 @@ const links = [
   ["/services/air-freight", "Air freight"],
   ["/how-it-works", "How it works"],
   ["/track", "Track shipment"],
+  ["/contact", "Contact"],
   ["/customer/login", "Customer portal"],
 ] as const;
 
