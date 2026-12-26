@@ -543,12 +543,6 @@ export default function ShipmentControl({
                         </label>
                       )}
 
-                      {eventType === "cargo_received_origin" && (
-                        <label className={labelClass}>Receiving organisation
-                          <input name="to_party_type" defaultValue="Sáré-gbé origin terminal" className={inputClass} />
-                        </label>
-                      )}
-
                       {requiresReceiptDetails && (
                         <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
                           <label className={labelClass}>Packages physically received
