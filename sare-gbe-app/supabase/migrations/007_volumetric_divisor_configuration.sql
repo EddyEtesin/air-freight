@@ -445,7 +445,7 @@ returns void
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $send_quote$
 declare
   v_rfq public.rfqs;
   v_quote uuid;
@@ -521,7 +521,7 @@ begin
     )
   );
 end;
-$;
+$send_quote$;
 
 revoke all on function public.send_quote(uuid, uuid, jsonb, bigint, numeric, numeric, integer)
   from public, anon, authenticated;
@@ -540,7 +540,7 @@ returns text
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $confirm_payment$
 declare
   p public.payments;
   q public.quotes;
@@ -675,7 +675,7 @@ begin
 
   return code;
 end;
-$;
+$confirm_payment$;
 
 revoke all on function public.confirm_payment(text, bigint, uuid) from public, anon, authenticated;
 grant execute on function public.confirm_payment(text, bigint, uuid) to service_role;
@@ -691,7 +691,7 @@ returns void
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $assign_shipment_carrier$
 declare
   s public.shipments;
   v_origin_zone uuid;
@@ -768,7 +768,7 @@ begin
       updated_at = now()
   where id = s.id;
 end;
-$;
+$assign_shipment_carrier$;
 
 revoke all on function public.assign_shipment_carrier(uuid, uuid) from public, anon;
 grant execute on function public.assign_shipment_carrier(uuid, uuid) to authenticated, service_role;
@@ -791,7 +791,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
-as $
+as $calculate_air_quote_at_divisor$
 declare
   v_origin_zone uuid;
   v_destination_zone uuid;
@@ -939,7 +939,7 @@ begin
     'currency', 'NGN'
   );
 end;
-$;
+$calculate_air_quote_at_divisor$;
 
 -- This helper is called only from SECURITY DEFINER lifecycle functions.
 revoke all on function public.calculate_air_quote_at_divisor(
@@ -960,7 +960,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $verify_shipment_cargo$
 declare
   s public.shipments;
   v_declared_quote jsonb;
@@ -1103,7 +1103,7 @@ begin
     'status', case when v_discrepancy then 'held' else 'verified' end
   );
 end;
-$;
+$verify_shipment_cargo$;
 
 revoke all on function public.verify_shipment_cargo(uuid, numeric, numeric, numeric, numeric)
   from public, anon;
