@@ -88,6 +88,8 @@ create table if not exists public.shipment_events (
   to_party_type text,
   to_party_name text,
   custody_confirmed boolean not null default false,
+  cargo_condition text check (cargo_condition is null or cargo_condition in ('good','damaged','wet','tampered','incomplete','other','not_checked')),
+  package_count integer check (package_count is null or package_count > 0),
   evidence_path text,
   signature_path text,
   source text not null default 'staff'
@@ -516,7 +518,9 @@ create or replace function public.record_shipment_event(
   p_custody_confirmed boolean default false,
   p_evidence_path text default null,
   p_signature_path text default null,
-  p_delivery_method text default null
+  p_delivery_method text default null,
+  p_cargo_condition text default null,
+  p_package_count integer default null
 )
 returns uuid
 language plpgsql
@@ -562,6 +566,16 @@ begin
   end if;
   if p_signature_path is not null and split_part(p_signature_path,'/',1)<>p_shipment_id::text then
     raise exception 'Invalid signature evidence path';
+  end if;
+  if p_cargo_condition is not null and p_cargo_condition not in ('good','damaged','wet','tampered','incomplete','other','not_checked') then
+    raise exception 'Select a valid cargo condition';
+  end if;
+  if p_package_count is not null and p_package_count<=0 then
+    raise exception 'Package count must be greater than zero';
+  end if;
+  if p_event_type in ('cargo_received_origin','cargo_received_destination')
+     and (p_cargo_condition is null or p_package_count is null) then
+    raise exception 'Record the number of packages and their condition at receipt';
   end if;
 
   select * into s
@@ -722,7 +736,7 @@ begin
       shipment_id,event_type,event_label,event_description,public_description,
       location_iata,location_name,occurred_at,actor_id,actor_name,actor_role,
       from_party_type,from_party_name,to_party_type,to_party_name,
-      custody_confirmed,evidence_path,signature_path,source,public_visible,metadata
+      custody_confirmed,cargo_condition,package_count,evidence_path,signature_path,source,public_visible,metadata
     ) values (
       s.id,p_event_type,v_label,
       nullif(trim(p_event_description),''),
@@ -733,7 +747,8 @@ begin
       coalesce(v_actor_role,'ops_agent'),
       nullif(trim(p_from_party_type),''),nullif(trim(p_from_party_name),''),
       nullif(trim(p_to_party_type),''),nullif(trim(p_to_party_name),''),
-      coalesce(p_custody_confirmed,false),p_evidence_path,p_signature_path,
+      coalesce(p_custody_confirmed,false),p_cargo_condition,p_package_count,
+      p_evidence_path,p_signature_path,
       'staff',v_public_visible,
       jsonb_build_object('delivery_method',p_delivery_method)
     )
@@ -789,10 +804,10 @@ end
 $$;
 
 revoke all on function public.record_shipment_event(
-  uuid,text,text,text,timestamptz,text,text,text,text,text,text,boolean,text,text,text
+  uuid,text,text,text,timestamptz,text,text,text,text,text,text,boolean,text,text,text,text,integer
 ) from public,anon;
 grant execute on function public.record_shipment_event(
-  uuid,text,text,text,timestamptz,text,text,text,text,text,text,boolean,text,text,text
+  uuid,text,text,text,timestamptz,text,text,text,text,text,text,boolean,text,text,text,text,integer
 ) to authenticated,service_role;
 
 -- Mark a dispatched flight arrived. Shipment status triggers create a separate
