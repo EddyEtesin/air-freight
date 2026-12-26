@@ -120,7 +120,7 @@ export default function AirlineManager({ carriers, airports, contacts, tariffs, 
 
   function showResult(result: { error?: string; success?: boolean }, successText: string) {
     if (result.error) {
-      setError(result.error);
+      setError(result.error ?? "Could not open the document.");
       setNotice("");
       return false;
     }
