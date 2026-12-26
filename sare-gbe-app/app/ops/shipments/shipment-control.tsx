@@ -68,6 +68,7 @@ type Props = {
   airports: Airport[];
   canRecord: boolean;
   canOpenEvidence: boolean;
+  initialAwb?: string;
   loadError?: string;
 };
 
@@ -154,9 +155,11 @@ function StatusPill({ status }: { status: string }) {
 }
 
 export default function ShipmentControl({
-  shipments, events, airports, canRecord, canOpenEvidence, loadError,
+  shipments, events, airports, canRecord, canOpenEvidence, initialAwb, loadError,
 }: Props) {
-  const [selectedId, setSelectedId] = useState(shipments[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState(
+    shipments.find((shipment) => shipment.awb.toLowerCase() === (initialAwb ?? "").toLowerCase())?.id ?? shipments[0]?.id ?? "",
+  );
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [eventType, setEventType] = useState("");
