@@ -44,6 +44,17 @@ declare
   v_selected_surcharges uuid[] := '{}'::uuid[];
   v_required_id uuid;
   v_snapshot jsonb;
+  v_insured_value numeric;
+  v_surcharge_line jsonb;
+  v_surcharge_lines jsonb := '[]'::jsonb;
+  v_surcharge_percentage numeric;
+  v_surcharge_fixed numeric;
+  v_surcharge_amount numeric;
+  v_surcharge_total numeric := 0;
+  v_subtotal numeric;
+  v_vat_rate numeric;
+  v_vat numeric;
+  v_total numeric;
 begin
   if not public.has_role('pricing_desk', 'admin') then
     raise exception 'Not authorised to price RFQs';
@@ -179,6 +190,11 @@ begin
   end if;
 
   if coalesce((v_rfq.details->>'insure')::boolean, false) then
+    v_insured_value := nullif(v_rfq.details->>'value', '')::numeric;
+    if v_insured_value is null or v_insured_value <= 0 then
+      raise exception 'Insurance was requested but the declared goods value is missing or invalid';
+    end if;
+
     select s.id into v_required_id
     from public.surcharges s
     join public.rate_card_surcharges rcs on rcs.surcharge_id = s.id
@@ -209,6 +225,52 @@ begin
     1,
     p_carrier_id,
     v_selected_surcharges
+  );
+
+  -- Insurance percentages apply to the declared value of the goods.
+  -- Other percentage surcharges continue to apply to base freight.
+  for v_surcharge_line in
+    select value
+    from jsonb_array_elements(coalesce(v_quote->'surcharges', '[]'::jsonb)) as quote_lines(value)
+  loop
+    v_surcharge_amount := round((v_surcharge_line->>'amount_ngn')::numeric, 2);
+
+    if upper(coalesce(v_surcharge_line->>'code', '')) = 'INSURANCE'
+       and coalesce((v_rfq.details->>'insure')::boolean, false) then
+      select s.is_percentage, s.percentage, s.amount_ngn
+        into v_surcharge_percentage, v_surcharge_fixed
+      from public.surcharges s
+      where s.id = (v_surcharge_line->>'id')::uuid
+        and s.is_active;
+
+      if not found then
+        raise exception 'The selected insurance surcharge is no longer active';
+      end if;
+
+      if v_surcharge_percentage is not null then
+        v_surcharge_amount := round(v_insured_value * v_surcharge_percentage / 100, 2);
+      else
+        v_surcharge_amount := round(coalesce(v_surcharge_fixed, 0), 2);
+      end if;
+    end if;
+
+    v_surcharge_total := v_surcharge_total + v_surcharge_amount;
+    v_surcharge_lines := v_surcharge_lines || jsonb_build_array(
+      v_surcharge_line || jsonb_build_object('amount_ngn', v_surcharge_amount)
+    );
+  end loop;
+
+  v_subtotal := round((v_quote->>'base_freight_ngn')::numeric + v_surcharge_total, 2);
+  v_vat_rate := (v_quote->>'vat_rate')::numeric;
+  v_vat := round(v_subtotal * v_vat_rate, 2);
+  v_total := round(v_subtotal + v_vat, 2);
+
+  v_quote := v_quote || jsonb_build_object(
+    'surcharges', v_surcharge_lines,
+    'surcharge_total_ngn', v_surcharge_total,
+    'subtotal_ngn', v_subtotal,
+    'vat_ngn', v_vat,
+    'total_ngn', v_total
   );
 
   select coalesce(
