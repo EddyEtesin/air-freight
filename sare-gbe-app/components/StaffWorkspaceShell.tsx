@@ -145,7 +145,7 @@ export default function StaffWorkspaceShell({
           />
           <aside className="relative flex h-full w-[min(86vw,320px)] flex-col border-r border-[#E9E5F0] bg-white shadow-2xl">
             <div className="flex h-[76px] items-center justify-between border-b border-slate-100 px-5">
-              <SidebarBrand />
+              {renderSidebarBrand()}
               <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close navigation" className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100">
                 <X size={19} />
               </button>
