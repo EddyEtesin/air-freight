@@ -525,8 +525,9 @@ begin
       select 1 from public.carrier_documents d
       where d.carrier_id=v_tariff.carrier_id
         and (d.tariff_id=v_tariff.id or d.tariff_id is null)
+        and d.document_type in ('tariff_sheet','contract','surcharge_sheet')
     ) then
-      raise exception 'Upload the airline source tariff document before submitting this tariff for approval';
+      raise exception 'Upload the airline tariff sheet, contract or surcharge sheet before submitting this tariff for approval';
     end if;
   elsif p_status='approved' then
     if v_tariff.status<>'pending_approval' then raise exception 'Only submitted tariffs can be approved'; end if;
@@ -534,6 +535,7 @@ begin
       select 1 from public.carrier_documents d
       where d.carrier_id=v_tariff.carrier_id
         and (d.tariff_id=v_tariff.id or d.tariff_id is null)
+        and d.document_type in ('tariff_sheet','contract','surcharge_sheet')
         and d.verification_status='verified'
     ) then
       raise exception 'At least one source document must be verified before this tariff can be approved';
