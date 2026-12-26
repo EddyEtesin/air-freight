@@ -618,11 +618,19 @@ begin
 
   select coalesce(
            q.volumetric_divisor,
+           nullif(r.pricing_snapshot->>'volumetric_divisor', '')::numeric,
            (select default_volumetric_divisor
             from public.platform_pricing_settings
             where singleton = true)
          ),
-         coalesce(q.volumetric_divisor_source, 'booking_fallback')
+         coalesce(
+           q.volumetric_divisor_source,
+           nullif(r.pricing_snapshot->>'volumetric_divisor_source', ''),
+           case
+             when r.pricing_snapshot ? 'volumetric_divisor' then 'quote_snapshot'
+             else 'booking_fallback'
+           end
+         )
     into v_divisor, v_divisor_source;
 
   if v_divisor not in (5000, 6000) then
