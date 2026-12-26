@@ -6,7 +6,7 @@ import TariffManager from "./tariff-manager";
 async function TariffContent() {
   await io();
   const supabase = await supabaseServer();
-  const [{ data: rates, error: rateError }, { data: zones }, { data: airports }, { data: carriers }, { data: surcharges }, { data: pricingSettings }] = await Promise.all([
+  const [{ data: rates, error: rateError }, { data: zones }, { data: airports }, { data: carriers, error: carrierError }, { data: surcharges }, { data: pricingSettings, error: pricingSettingsError }] = await Promise.all([
     supabase.from("rate_cards").select("id,name,origin_zone_id,destination_zone_id,carrier_id,vat_rate,effective_from,effective_to,is_active,pricing_zones!rate_cards_origin_zone_id_fkey(code,name),destination:pricing_zones!rate_cards_destination_zone_id_fkey(code,name),carriers(code,name),weight_brackets(id,min_weight_kg,max_weight_kg,pricing_method,flat_fee,base_fee,per_kg_fee),rate_card_surcharges(surcharge_id)").order("created_at", { ascending: false }),
     supabase.from("pricing_zones").select("id,code,name,is_active").eq("is_active", true).order("code"),
     supabase.from("airport_hubs").select("id,iata_code,name,city,zone_id").eq("is_active", true).order("iata_code"),
@@ -22,7 +22,7 @@ async function TariffContent() {
     carriers={carriers ?? []}
     surcharges={surcharges ?? []}
     defaultVolumetricDivisor={Number(pricingSettings?.default_volumetric_divisor ?? 6000)}
-    loadError={rateError?.message}
+    loadError={rateError?.message ?? carrierError?.message ?? pricingSettingsError?.message}
   />;
 }
 
