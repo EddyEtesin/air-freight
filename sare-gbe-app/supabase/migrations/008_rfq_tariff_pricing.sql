@@ -171,6 +171,32 @@ begin
     raise exception 'One or more selected surcharges are not active on this route rate card';
   end if;
 
+  -- Dispatch and insurance are conditional customer services. They must not
+  -- be marked required on the route, or they would be charged on every RFQ.
+  if exists (
+    select 1
+    from public.rate_card_surcharges rcs
+    join public.surcharges s on s.id = rcs.surcharge_id
+    where rcs.rate_card_id = v_rate_card_id
+      and upper(s.code) in ('DISPATCH', 'INSURANCE')
+      and s.is_required
+  ) then
+    raise exception 'DISPATCH and INSURANCE surcharges must be optional route charges. RFQ pricing applies them when the customer requests the service.';
+  end if;
+
+  if exists (
+    select 1
+    from unnest(coalesce(p_selected_surcharges, '{}'::uuid[])) as chosen(id)
+    join public.surcharges s on s.id = chosen.id
+    where (upper(s.code) = 'DISPATCH'
+           and not (coalesce((v_rfq.details->>'pickup')::boolean, false)
+                    or coalesce((v_rfq.details->>'delivery')::boolean, false)))
+       or (upper(s.code) = 'INSURANCE'
+           and not coalesce((v_rfq.details->>'insure')::boolean, false))
+  ) then
+    raise exception 'DISPATCH and INSURANCE can only be selected when the customer requested those services';
+  end if;
+
   -- Pickup/delivery and insurance requested by the customer are priced from
   -- the route's DISPATCH and INSURANCE surcharge rules, not staff-entered amounts.
   if coalesce((v_rfq.details->>'pickup')::boolean, false)
