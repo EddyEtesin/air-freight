@@ -95,7 +95,8 @@ create table if not exists public.shipment_events (
   public_visible boolean not null default false,
   metadata jsonb not null default '{}'::jsonb,
   check (
-    event_type not in ('cargo_received_origin','handover_to_airline','cargo_received_destination')
+    (source='legacy_milestone' and event_type='cargo_received_origin')
+    or event_type not in ('cargo_received_origin','handover_to_airline','cargo_received_destination')
     or (
       nullif(trim(from_party_name),'') is not null
       and nullif(trim(to_party_name),'') is not null
@@ -236,6 +237,17 @@ where m.status::text in (
 )
 on conflict (event_key) do nothing;
 
+-- Preserve the origin-terminal state from existing milestones. The imported
+-- event remains clearly marked as legacy and does not invent party confirmations.
+update public.shipments s
+set operational_status='received_at_origin'
+where s.operational_status='booked'
+  and s.cargo_status in ('awaiting_verification','held')
+  and exists (
+    select 1 from public.shipment_milestones m
+    where m.rfq_id=s.rfq_id and m.status='RECEIVED_TERMINAL'
+  );
+
 -- Every shipment gets at least one visible booking record. Old milestones above
 -- are preserved as recorded, while new shipments are captured by the trigger below.
 insert into public.shipment_events(
@@ -273,7 +285,8 @@ set search_path = ''
 as $$
 begin
   if new.cargo_status is distinct from old.cargo_status then
-    if new.cargo_status in ('verified','held')
+    if old.cargo_status='awaiting_verification'
+       and new.cargo_status in ('verified','held')
        and old.operational_status not in ('received_at_origin','held') then
       raise exception 'Record the cargo receipt at the origin terminal before verification.';
     end if;
