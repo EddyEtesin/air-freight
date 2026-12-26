@@ -11,7 +11,7 @@ export default function Home() {
   return (
     <main className="overflow-hidden bg-[#F8FAFC]">
       <section className="relative isolate">
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_80%_15%,rgba(245,158,11,0.16),transparent_32%),linear-gradient(135deg,#f8fafc_15%,#eef2f7_100%)]" />
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_80%_15%,rgba(109,40,217,0.13),transparent_32%),linear-gradient(135deg,#F8F7FC_15%,#F1ECF9_100%)]" />
         <div className="mx-auto grid min-h-[610px] max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-8">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
