@@ -2,8 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import {
-  BadgeCheck, Building2, CalendarDays, CirclePlus, ClipboardList, FileCheck2,
-  FileText, Plane, ShieldCheck, UploadCloud, Users, X,
+  BadgeCheck, Building2, CirclePlus, ClipboardList, FileText, Plane, ShieldCheck, UploadCloud,
 } from "lucide-react";
 import {
   createCarrierTariff, getCarrierDocumentUrl, saveCarrierContact, saveCarrierProfile,
@@ -132,7 +131,7 @@ export default function AirlineManager({ carriers, airports, contacts, tariffs, 
 
   function submitProfile(event: FormEvent<HTMLFormElement>, carrierId: string) {
     event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+    const data: Record<string, unknown> = Object.fromEntries(new FormData(event.currentTarget).entries());
     data.carrier_id = carrierId;
     startTransition(async () => {
       const result = await saveCarrierProfile(data);
@@ -142,7 +141,7 @@ export default function AirlineManager({ carriers, airports, contacts, tariffs, 
 
   function submitContact(event: FormEvent<HTMLFormElement>, carrierId: string) {
     event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+    const data: Record<string, unknown> = Object.fromEntries(new FormData(event.currentTarget).entries());
     data.carrier_id = carrierId;
     data.is_primary = data.is_primary === "on";
     startTransition(async () => {
@@ -559,6 +558,7 @@ function DocumentUploadForm({ carriers, tariffs, busy }: { carriers: Carrier[]; 
   const [documentType, setDocumentType] = useState("tariff_sheet");
   const filteredTariffs = tariffs.filter((t) => t.carrier_id === carrierId);
   const [message, setMessage] = useState("");
+  const [uploading, startUpload] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -569,14 +569,14 @@ function DocumentUploadForm({ carriers, tariffs, busy }: { carriers: Carrier[]; 
     const received = formData.get("received_on");
     if (!received) formData.set("received_on", today());
     setMessage("");
-    (async () => {
+    startUpload(async () => {
       const result = await uploadCarrierDocument(formData);
       if (result.error) {
         setMessage(result.error);
         return;
       }
       window.location.reload();
-    })();
+    });
   }
 
   return (
@@ -597,7 +597,7 @@ function DocumentUploadForm({ carriers, tariffs, busy }: { carriers: Carrier[]; 
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[10px] text-slate-400">Private storage · PDF, images, Excel, CSV or Word · Maximum 20 MB.</p>
-        <button disabled={busy || !carriers.length} className={buttonClass}><UploadCloud size={14} /> Upload document</button>
+        <button disabled={busy || uploading || !carriers.length} className={buttonClass}><UploadCloud size={14} /> Upload document</button>
       </div>
     </form>
   );
