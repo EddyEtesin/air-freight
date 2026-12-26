@@ -212,9 +212,8 @@ revoke all on function public.set_platform_volumetric_divisor(numeric)
 grant execute on function public.set_platform_volumetric_divisor(numeric)
   to authenticated, service_role;
 
--- Keep the staff pricing engine authoritative. The applicable divisor is
--- resolved at quote time and included in the result so the caller can freeze
--- it in the quotation's pricing snapshot.
+-- Keep the staff pricing engine authoritative. The effective divisor is
+-- returned with the quote so a future quote-snapshot workflow can persist it.
 create or replace function public.calculate_air_quote(
   origin_iata text,
   destination_iata text,
@@ -402,5 +401,8 @@ grant execute on function public.calculate_air_quote(text, text, numeric, numeri
   to authenticated, service_role;
 
 
+
+-- Refresh PostgREST after the new RPCs and column are committed.
+notify pgrst, 'reload schema';
 
 commit;
