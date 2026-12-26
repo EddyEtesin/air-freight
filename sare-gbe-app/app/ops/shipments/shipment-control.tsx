@@ -189,7 +189,7 @@ export default function ShipmentControl({
       || Number(a.event_no) - Number(b.event_no)), [events, selected?.id]);
 
   const availableEvents = selected ? eventOptions(selected.operational_status) : [];
-  const requiresCustody = eventType === "handover_to_airline" || eventType === "cargo_received_destination";
+  const requiresCustody = eventType === "cargo_received_origin" || eventType === "handover_to_airline" || eventType === "cargo_received_destination";
   const requiresReceiver = ["cargo_received_origin", "out_for_delivery", "delivered"].includes(eventType);
   const requiresDescription = ["shipment_exception", "exception_resolved", "delivery_attempt_failed"].includes(eventType);
 
@@ -468,7 +468,7 @@ export default function ShipmentControl({
                       {requiresCustody && (
                         <div className="rounded-xl border border-amber-100 bg-amber-50/40 p-4">
                           <p className="text-xs font-bold text-slate-800">Custody handover details</p>
-                          <p className="mt-1 text-[11px] text-slate-500">Record the person or organisation releasing the cargo and the person accepting it.</p>
+                          <p className="mt-1 text-[11px] text-slate-500">{eventType === "cargo_received_origin" ? "Record who presented the shipment and which Sáré-gbé staff member accepted it." : eventType === "handover_to_airline" ? "Record the Sáré-gbé representative releasing the cargo and the airline or ground-handler representative accepting it." : "Record the airline or ground-handler representative releasing the cargo and the Sáré-gbé destination representative accepting it."}</p>
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             <label className={labelClass}>Releasing party
                               <input required name="from_party_name" className={inputClass} placeholder="Sáré-gbé origin officer / airline handler" />
@@ -477,14 +477,18 @@ export default function ShipmentControl({
                               <input required name="to_party_name" className={inputClass} placeholder="Airline or destination handler representative" />
                             </label>
                             <label className={labelClass}>Releasing organisation
-                              <input name="from_party_type" defaultValue="Sáré-gbé" className={inputClass} />
+                              <select key={"from-" + eventType} name="from_party_type" defaultValue={eventType === "cargo_received_origin" ? "shipper" : eventType === "handover_to_airline" ? "sare_gbe" : "airline"} className={inputClass}>
+                                <option value="shipper">Customer / shipper</option><option value="sare_gbe">Sáré-gbé</option><option value="airline">Airline</option><option value="ground_handler">Ground handler</option><option value="delivery_partner">Delivery partner</option><option value="recipient">Recipient</option><option value="other">Other</option>
+                              </select>
                             </label>
                             <label className={labelClass}>Receiving organisation
-                              <input name="to_party_type" className={inputClass} placeholder="Airline / ground handler" />
+                              <select key={"to-" + eventType} name="to_party_type" defaultValue={eventType === "cargo_received_origin" ? "sare_gbe" : eventType === "handover_to_airline" ? "airline" : "sare_gbe"} className={inputClass}>
+                                <option value="shipper">Customer / shipper</option><option value="sare_gbe">Sáré-gbé</option><option value="airline">Airline</option><option value="ground_handler">Ground handler</option><option value="delivery_partner">Delivery partner</option><option value="recipient">Recipient</option><option value="other">Other</option>
+                              </select>
                             </label>
                           </div>
                           <label className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-slate-700">
-                            <input type="checkbox" name="custody_confirmed" className="mt-0.5 accent-amber-500" />
+                            <input type="checkbox" name="custody_confirmed" required className="mt-0.5 accent-amber-500" />
                             I confirm that the receiving party acknowledged and accepted custody of this shipment.
                           </label>
                         </div>
