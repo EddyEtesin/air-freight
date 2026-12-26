@@ -502,7 +502,7 @@ function TariffForm({
 
       <div className="space-y-3 border-t border-slate-100 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h4 className="text-xs font-bold text-slate-900">Weight breaks and rate classes</h4><p className="mt-1 text-[10px] text-slate-500">Preserve the airline's own class names and weight break points.</p></div>
+          <div><h4 className="text-xs font-bold text-slate-900">Weight breaks and rate classes</h4><p className="mt-1 text-[10px] text-slate-500">Preserve the airline&apos;s own class names and weight break points.</p></div>
           <button type="button" onClick={() => setBrackets((rows) => [...rows, { ...rows[rows.length - 1], min_weight_kg: rows[rows.length - 1]?.max_weight_kg || "0", max_weight_kg: "" }])} className={subtleButton}><CirclePlus size={13} /> Add weight break</button>
         </div>
         {brackets.map((b, index) => (
@@ -526,7 +526,7 @@ function TariffForm({
 
       <div className="space-y-3 border-t border-slate-100 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h4 className="text-xs font-bold text-slate-900">Airline surcharges</h4><p className="mt-1 text-[10px] text-slate-500">Record the airline's basis and conditions. Leave empty when no surcharge applies.</p></div>
+          <div><h4 className="text-xs font-bold text-slate-900">Airline surcharges</h4><p className="mt-1 text-[10px] text-slate-500">Record the airline&apos;s basis and conditions. Leave empty when no surcharge applies.</p></div>
           <button type="button" onClick={() => setSurcharges((rows) => [...rows, { code: "", name: "", calculation_basis: "fixed_per_shipment", amount: "0", minimum_amount: "", maximum_amount: "", is_mandatory: false, conditions: "" }])} className={subtleButton}><CirclePlus size={13} /> Add surcharge</button>
         </div>
         {surcharges.map((s, index) => (
