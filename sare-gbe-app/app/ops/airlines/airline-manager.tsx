@@ -178,11 +178,11 @@ export default function AirlineManager({ carriers, airports, contacts, tariffs, 
   function openDocument(id: string) {
     startTransition(async () => {
       const result = await getCarrierDocumentUrl(id);
-      if (result.error) {
+      if ("error" in result) {
         setError(result.error);
         return;
       }
-      if (result.url) window.location.assign(result.url);
+      window.location.assign(result.url);
     });
   }
 
