@@ -47,6 +47,7 @@ declare
   v_insured_value numeric;
   v_surcharge_line jsonb;
   v_surcharge_lines jsonb := '[]'::jsonb;
+  v_surcharge_is_percentage boolean;
   v_surcharge_percentage numeric;
   v_surcharge_fixed numeric;
   v_surcharge_amount numeric;
@@ -238,7 +239,7 @@ begin
     if upper(coalesce(v_surcharge_line->>'code', '')) = 'INSURANCE'
        and coalesce((v_rfq.details->>'insure')::boolean, false) then
       select s.is_percentage, s.percentage, s.amount_ngn
-        into v_surcharge_percentage, v_surcharge_fixed
+        into v_surcharge_is_percentage, v_surcharge_percentage, v_surcharge_fixed
       from public.surcharges s
       where s.id = (v_surcharge_line->>'id')::uuid
         and s.is_active;
@@ -247,7 +248,7 @@ begin
         raise exception 'The selected insurance surcharge is no longer active';
       end if;
 
-      if v_surcharge_percentage is not null then
+      if v_surcharge_is_percentage then
         v_surcharge_amount := round(v_insured_value * v_surcharge_percentage / 100, 2);
       else
         v_surcharge_amount := round(coalesce(v_surcharge_fixed, 0), 2);
