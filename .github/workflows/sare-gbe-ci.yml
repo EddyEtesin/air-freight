@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/staff-workspace-tariff-manager
+      - feat/tariff-divisor-config
   pull_request:
     branches:
       - main

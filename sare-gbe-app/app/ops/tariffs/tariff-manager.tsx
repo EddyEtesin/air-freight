@@ -2,16 +2,16 @@
 
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { Activity, BadgeCheck, Calculator, CirclePlus, LoaderCircle, Search, Trash2, X } from "lucide-react";
-import { calculateQuote, createCarrier, createRateCard, createSurcharge, updateRateCard } from "./actions";
+import { calculateQuote, createCarrier, createRateCard, createSurcharge, setCarrierVolumetricDivisor, setPlatformVolumetricDivisor, updateRateCard } from "./actions";
 import ZoneHubActions from "./zone-hub-actions";
 
 type Zone = { id: string; code: string; name: string; is_active: boolean };
 type Airport = { id: string; iata_code: string; name: string; city: string; zone_id: string };
-type Carrier = { id: string; code: string; name: string; carrier_type: string; volumetric_divisor: number; rounding_increment_kg: number };
+type Carrier = { id: string; code: string; name: string; carrier_type: string; volumetric_divisor: number; use_platform_volumetric_divisor: boolean; rounding_increment_kg: number };
 type Surcharge = { id: string; code: string; name: string; amount_ngn: number; percentage: number; is_percentage: boolean; is_required: boolean; is_active: boolean };
 type Bracket = { id?: string; min_weight_kg: number; max_weight_kg: number | null; pricing_method: "flat_fee" | "base_plus_per_kg" | "straight_per_kg"; flat_fee: number; base_fee: number; per_kg_fee: number };
 type Rate = { id: string; name: string; origin_zone_id: string; destination_zone_id: string; carrier_id: string; vat_rate: number; effective_from: string; effective_to: string | null; is_active: boolean; pricing_zones: {code:string;name:string}|null; destination:{code:string;name:string}|null; carriers:{code:string;name:string}|null; weight_brackets: Bracket[]; rate_card_surcharges:{surcharge_id:string}[] };
-type Props = { rates: Rate[]; zones: Zone[]; airports: Airport[]; carriers: Carrier[]; surcharges: Surcharge[]; loadError?: string };
+type Props = { rates: Rate[]; zones: Zone[]; airports: Airport[]; carriers: Carrier[]; surcharges: Surcharge[]; defaultVolumetricDivisor: number; loadError?: string };
 type Tab = "Rate Cards" | "Zones & Hubs" | "Carriers" | "Surcharges";
 
 const tabs: Tab[] = ["Rate Cards", "Zones & Hubs", "Carriers", "Surcharges"];
@@ -20,7 +20,7 @@ const inputClass = "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3
 const initialBracket: Bracket = { min_weight_kg: 0, max_weight_kg: null, pricing_method: "base_plus_per_kg", flat_fee: 0, base_fee: 0, per_kg_fee: 0 };
 const initialForm = () => ({ name: "New route rate card", origin_zone_id: "", destination_zone_id: "", carrier_id: "", brackets: [{ ...initialBracket }], surcharge_ids: [] as string[] });
 
-export default function TariffManager({ rates, zones, airports, carriers, surcharges, loadError }: Props) {
+export default function TariffManager({ rates, zones, airports, carriers, surcharges, defaultVolumetricDivisor, loadError }: Props) {
   const [tab,setTab] = useState<Tab>("Rate Cards");
   const [drawer,setDrawer] = useState(false);
   const [selectedRateId,setSelectedRateId] = useState<string|null>(null);
@@ -28,7 +28,8 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
   const [busy,startTransition] = useTransition();
   const [notice,setNotice] = useState("");
   const [configDrawer,setConfigDrawer] = useState<"carrier"|"surcharge"|null>(null);
-  const [carrierForm,setCarrierForm] = useState({code:"",name:"",carrier_type:"airline",volumetric_divisor:"",rounding_increment_kg:"1"});
+  const [carrierForm,setCarrierForm] = useState({code:"",name:"",carrier_type:"airline",volumetric_divisor:"platform",rounding_increment_kg:"1"});
+  const [platformDivisor,setPlatformDivisor] = useState<"5000"|"6000">(defaultVolumetricDivisor===5000?"5000":"6000");
   const [surchargeForm,setSurchargeForm] = useState({code:"",name:"",description:"",amount_ngn:"0",is_percentage:false,percentage:"0",is_required:false});
   const [form,setForm] = useState(initialForm);
   const [sim,setSim] = useState({
@@ -45,7 +46,8 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
   ),[rates,search]);
 
   const currentCarrier = carriers.find(c=>c.id===sim.carrier_id);
-  const volumeWeight = (Number(sim.length_cm)*Number(sim.width_cm)*Number(sim.height_cm))/(Number(currentCarrier?.volumetric_divisor)||6000);
+  const effectiveDivisor = currentCarrier?.use_platform_volumetric_divisor ? defaultVolumetricDivisor : Number(currentCarrier?.volumetric_divisor)||defaultVolumetricDivisor;
+  const volumeWeight = (Number(sim.length_cm)*Number(sim.width_cm)*Number(sim.height_cm))/effectiveDivisor;
   const rounding = Number(currentCarrier?.rounding_increment_kg)||1;
   const estimatedChargeable = Math.ceil(Math.max(Number(sim.actual_weight_kg)||0,volumeWeight)/rounding)*rounding;
 
@@ -126,7 +128,7 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
   function submitCarrier(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     startTransition(async()=>{
-      const result=await createCarrier({...carrierForm,volumetric_divisor:carrierForm.volumetric_divisor===""?null:Number(carrierForm.volumetric_divisor),rounding_increment_kg:Number(carrierForm.rounding_increment_kg)});
+      const result=await createCarrier({...carrierForm,volumetric_divisor:carrierForm.volumetric_divisor==="platform"?null:Number(carrierForm.volumetric_divisor),rounding_increment_kg:Number(carrierForm.rounding_increment_kg)});
       if(result.error){notify(result.error);return;}
       setConfigDrawer(null);notify("Carrier added.");window.location.reload();
     });
@@ -138,6 +140,25 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
       const result=await createSurcharge({...surchargeForm,amount_ngn:Number(surchargeForm.amount_ngn),percentage:Number(surchargeForm.percentage)});
       if(result.error){notify(result.error);return;}
       setConfigDrawer(null);notify("Surcharge added.");window.location.reload();
+    });
+  }
+
+
+  function savePlatformDivisor() {
+    startTransition(async()=>{
+      const result=await setPlatformVolumetricDivisor(Number(platformDivisor));
+      if(result.error){notify(result.error);return;}
+      notify("Platform volumetric divisor updated. Existing carrier overrides are unchanged.");
+      window.location.reload();
+    });
+  }
+
+  function saveCarrierDivisor(carrierId:string,value:string) {
+    startTransition(async()=>{
+      const result=await setCarrierVolumetricDivisor(carrierId,value==="platform"?"platform":Number(value));
+      if(result.error){notify(result.error);return;}
+      notify("Carrier volumetric divisor updated.");
+      window.location.reload();
     });
   }
 
@@ -200,7 +221,15 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
           <div><h3 className="mb-3 text-sm font-semibold">Airport hubs</h3>{airports.map(a=><div key={a.id} className="flex items-center justify-between border-b border-slate-100 py-3"><div><p className="text-sm font-medium">{a.city} <span className="font-mono text-xs text-slate-400">{a.iata_code}</span></p><p className="text-xs text-slate-500">{a.name}</p></div><span className="text-[10px] text-slate-400">{zones.find(z=>z.id===a.zone_id)?.code}</span></div>)}</div>
         </div></div>}
 
-        {tab==="Carriers"&&<div className="divide-y divide-slate-100 px-5">{carriers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="text-sm font-semibold">{c.name} <span className="ml-1 font-mono text-xs text-slate-400">{c.code}</span></p><p className="mt-1 text-xs capitalize text-slate-500">{c.carrier_type} · divisor {c.volumetric_divisor} · rounding {c.rounding_increment_kg} kg</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Active</span></div>)}</div>}
+        {tab==="Carriers"&&<div className="space-y-4 p-5">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div><p className="text-xs font-semibold uppercase tracking-wider text-amber-600">Platform default</p><h3 className="mt-1 text-sm font-semibold text-slate-900">Default volumetric divisor</h3><p className="mt-1 max-w-lg text-xs leading-relaxed text-slate-500">Applies to carriers using the platform default. Carrier-specific overrides remain unchanged.</p></div>
+              <div className="flex items-center gap-2"><select aria-label="Platform volumetric divisor" className={inputClass+" mt-0 w-28"} value={platformDivisor} onChange={e=>setPlatformDivisor(e.target.value as "5000"|"6000")}><option value="5000">5,000</option><option value="6000">6,000</option></select><button onClick={savePlatformDivisor} disabled={busy||Number(platformDivisor)===defaultVolumetricDivisor} className="rounded-lg bg-[#0B132B] px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-40">Save default</button></div>
+            </div>
+          </div>
+          <div className="divide-y divide-slate-100">{carriers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="text-sm font-semibold">{c.name} <span className="ml-1 font-mono text-xs text-slate-400">{c.code}</span></p><p className="mt-1 text-xs capitalize text-slate-500">{c.carrier_type} · effective divisor {c.use_platform_volumetric_divisor?defaultVolumetricDivisor:c.volumetric_divisor} · rounding {c.rounding_increment_kg} kg</p><p className="mt-1 text-[10px] text-slate-400">{c.use_platform_volumetric_divisor?"Uses platform default":"Uses carrier-specific override"}</p></div><div className="flex items-center gap-2"><label className="text-[10px] font-medium text-slate-500">Divisor<select aria-label={"Divisor for "+c.name} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" value={c.use_platform_volumetric_divisor?"platform":String(c.volumetric_divisor)} disabled={busy} onChange={e=>saveCarrierDivisor(c.id,e.target.value)}><option value="platform">Platform default</option><option value="5000">5,000</option><option value="6000">6,000</option></select></label><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Active</span></div></div>)}</div>
+        </div>}
 
         {tab==="Surcharges"&&<div className="divide-y divide-slate-100 px-5">{surcharges.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="text-sm font-semibold">{s.name} <span className="ml-1 font-mono text-xs text-slate-400">{s.code}</span></p><p className="mt-1 text-xs text-slate-500">{s.is_required?"Required surcharge":"Optional surcharge"}</p></div><div className="text-right"><p className="font-mono text-sm">{s.is_percentage?String(s.percentage)+"%":money(s.amount_ngn)}</p><span className="text-[10px] text-slate-400">{s.is_percentage?"of base freight":"fixed fee"}</span></div></div>)}</div>}
       </section>
@@ -215,8 +244,8 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
           <label className="block text-xs font-semibold text-slate-600">Carrier<select className={inputClass} value={sim.carrier_id} onChange={e=>setSim({...sim,carrier_id:e.target.value})}>{carriers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           <label className="block text-xs font-semibold text-slate-600">Actual weight (kg)<input type="number" min="0.1" step="0.1" className={inputClass} value={sim.actual_weight_kg} onChange={e=>setSim({...sim,actual_weight_kg:e.target.value})}/></label>
           <div><p className="mb-2 text-xs font-semibold text-slate-600">Dimensions (cm)</p><div className="grid grid-cols-3 gap-2">{(["length_cm","width_cm","height_cm"] as const).map((key,i)=><label key={key} className="text-[10px] text-slate-400">{["Length","Width","Height"][i]}<input type="number" min="0" className={inputClass} value={sim[key]} onChange={e=>setSim({...sim,[key]:e.target.value})}/></label>)}</div></div>
-          <div className="rounded-lg bg-slate-50 p-3"><div className="flex justify-between text-xs text-slate-500"><span>Volumetric weight</span><span className="font-mono text-slate-700">{volumeWeight.toFixed(2)} kg</span></div><div className="mt-2 flex justify-between text-xs"><span className="font-semibold text-slate-600">Estimated chargeable</span><span className="font-mono font-bold text-slate-950">{estimatedChargeable.toFixed(2)} kg</span></div><p className="mt-1 text-[10px] text-slate-400">Final rounding and price are calculated in PostgreSQL.</p></div>
-          <div><p className="mb-2 text-xs font-semibold text-slate-600">Optional surcharges</p><div className="max-h-28 space-y-2 overflow-auto">{surcharges.filter(s=>!s.is_required).map(s=><label key={s.id} className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={sim.selected_surcharges.includes(s.id)} onChange={e=>setSim({...sim,selected_surcharges:e.target.checked?[...sim.selected_surcharges,s.id]:sim.selected_surcharges.filter(id=>id!==s.id)})} className="accent-amber-500"/>{s.name}</label>)}</div></div>
+          <div className="rounded-lg bg-slate-50 p-3"><div className="flex justify-between text-xs text-slate-500"><span>Volumetric weight</span><span className="font-mono text-slate-700">{volumeWeight.toFixed(2)} kg</span></div><div className="mt-2 flex justify-between text-xs"><span className="font-semibold text-slate-600">Estimated chargeable</span><span className="font-mono font-bold text-slate-950">{estimatedChargeable.toFixed(2)} kg</span></div><p className="mt-1 text-[10px] text-slate-400">Divisor {effectiveDivisor.toLocaleString("en-NG")} · final rounding and price are calculated in PostgreSQL.</p></div>
+          <div><p className="mb-2 text-xs font-semibold text-slate-600">Optional surcharges</p><div className="max-h-28 space-y-2 overflow-auto">{surcharges.filter(s=>!s.is_required && !["DISPATCH","INSURANCE"].includes(s.code.toUpperCase())).map(s=><label key={s.id} className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={sim.selected_surcharges.includes(s.id)} onChange={e=>setSim({...sim,selected_surcharges:e.target.checked?[...sim.selected_surcharges,s.id]:sim.selected_surcharges.filter(id=>id!==s.id)})} className="accent-amber-500"/>{s.name}</label>)}</div><p className="mt-2 text-[10px] leading-relaxed text-slate-400">DISPATCH and INSURANCE are customer-requested services. Their charges are evaluated in RFQ pricing, where the customer&apos;s service selections and insured cargo value are available.</p></div>
           <button onClick={runQuote} disabled={busy||!sim.carrier_id||!sim.origin_iata||!sim.destination_iata} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B132B] px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50">{busy?<LoaderCircle size={15} className="animate-spin"/>:<Activity size={15}/>} Calculate live quote</button>
           {quoteError&&<p className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{quoteError}</p>}
           {quote&&<div className="space-y-2 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3">
@@ -224,7 +253,7 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
             <div className="flex justify-between text-xs text-slate-600"><span>Base freight</span><span className="font-mono">{money(quote.base_freight_ngn)}</span></div>
             <div className="flex justify-between text-xs text-slate-600"><span>Surcharges</span><span className="font-mono">{money(quote.surcharge_total_ngn)}</span></div>
             <div className="flex justify-between text-xs text-slate-600"><span>VAT</span><span className="font-mono">{money(quote.vat_ngn)}</span></div>
-            <div className="mt-2 border-t border-emerald-200 pt-2"><div className="flex justify-between text-sm font-bold"><span>Total estimate</span><span className="font-mono">{money(quote.total_ngn)}</span></div><p className="mt-1 text-[10px] text-slate-500">Chargeable weight: {String(quote.chargeable_weight_kg)} kg</p></div>
+            <div className="mt-2 border-t border-emerald-200 pt-2"><div className="flex justify-between text-sm font-bold"><span>Total estimate</span><span className="font-mono">{money(quote.total_ngn)}</span></div><p className="mt-1 text-[10px] text-slate-500">Chargeable weight: {String(quote.chargeable_weight_kg)} kg · divisor {String(quote.volumetric_divisor??effectiveDivisor)}</p></div>
           </div>}
           {!quote&&!quoteError&&<p className="text-center text-[11px] leading-relaxed text-slate-400">Uses the active route rate card and database pricing function.</p>}
         </div>
@@ -265,16 +294,16 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
           <label className="block text-xs font-semibold text-slate-600">Carrier code<input required className={inputClass} value={carrierForm.code} onChange={e=>setCarrierForm({...carrierForm,code:e.target.value.toUpperCase()})} placeholder="P4"/></label>
           <label className="block text-xs font-semibold text-slate-600">Carrier name<input required className={inputClass} value={carrierForm.name} onChange={e=>setCarrierForm({...carrierForm,name:e.target.value})} placeholder="Airline name"/></label>
           <label className="block text-xs font-semibold text-slate-600">Carrier type<select className={inputClass} value={carrierForm.carrier_type} onChange={e=>setCarrierForm({...carrierForm,carrier_type:e.target.value})}><option value="airline">Airline</option><option value="courier">Courier</option></select></label>
-          <label className="block text-xs font-semibold text-slate-600">Volumetric divisor<input type="number" min="1" className={inputClass} placeholder={carrierForm.carrier_type==="airline"?"Default 6000":"Default 5000"} value={carrierForm.volumetric_divisor} onChange={e=>setCarrierForm({...carrierForm,volumetric_divisor:e.target.value})}/><span className="mt-1 block text-[10px] font-normal text-slate-400">Leave blank to use the default for the selected carrier type.</span></label>
+          <label className="block text-xs font-semibold text-slate-600">Volumetric divisor<select className={inputClass} value={carrierForm.volumetric_divisor} onChange={e=>setCarrierForm({...carrierForm,volumetric_divisor:e.target.value})}><option value="platform">Use platform default ({defaultVolumetricDivisor.toLocaleString("en-NG")})</option><option value="5000">5,000 carrier override</option><option value="6000">6,000 carrier override</option></select><span className="mt-1 block text-[10px] font-normal text-slate-400">The platform default can be changed later. You can also set a different divisor for this carrier.</span></label>
           <label className="block text-xs font-semibold text-slate-600">Weight rounding increment (kg)<input required min="0.001" step="0.001" type="number" className={inputClass} value={carrierForm.rounding_increment_kg} onChange={e=>setCarrierForm({...carrierForm,rounding_increment_kg:e.target.value})}/></label>
           <button disabled={busy} className="w-full rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-[#0B132B] disabled:opacity-50">{busy?"Saving...":"Save carrier"}</button>
         </form>:<form onSubmit={submitSurcharge} className="space-y-4 p-5">
-          <label className="block text-xs font-semibold text-slate-600">Surcharge code<input required className={inputClass} value={surchargeForm.code} onChange={e=>setSurchargeForm({...surchargeForm,code:e.target.value.toUpperCase()})} placeholder="FUEL"/></label>
+          <label className="block text-xs font-semibold text-slate-600">Surcharge code<input required className={inputClass} value={surchargeForm.code} onChange={e=>{const code=e.target.value.toUpperCase();setSurchargeForm({...surchargeForm,code,is_required:["DISPATCH","INSURANCE"].includes(code)?false:surchargeForm.is_required})}} placeholder="FUEL"/></label>
           <label className="block text-xs font-semibold text-slate-600">Surcharge name<input required className={inputClass} value={surchargeForm.name} onChange={e=>setSurchargeForm({...surchargeForm,name:e.target.value})} placeholder="Fuel surcharge"/></label>
           <label className="block text-xs font-semibold text-slate-600">Description<textarea rows={2} className={inputClass} value={surchargeForm.description} onChange={e=>setSurchargeForm({...surchargeForm,description:e.target.value})}/></label>
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" className="accent-amber-500" checked={surchargeForm.is_percentage} onChange={e=>setSurchargeForm({...surchargeForm,is_percentage:e.target.checked})}/> Percentage of base freight</label>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" className="accent-amber-500" checked={surchargeForm.is_percentage} onChange={e=>setSurchargeForm({...surchargeForm,is_percentage:e.target.checked})}/> {surchargeForm.code.trim().toUpperCase()==="INSURANCE"?"Percentage of declared cargo value":"Percentage of base freight"}</label>
           {surchargeForm.is_percentage?<label className="block text-xs font-semibold text-slate-600">Percentage<input required min="0" max="100" step="0.01" type="number" className={inputClass} value={surchargeForm.percentage} onChange={e=>setSurchargeForm({...surchargeForm,percentage:e.target.value})}/></label>:<label className="block text-xs font-semibold text-slate-600">Fixed amount (₦)<input required min="0" step="0.01" type="number" className={inputClass} value={surchargeForm.amount_ngn} onChange={e=>setSurchargeForm({...surchargeForm,amount_ngn:e.target.value})}/></label>}
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" className="accent-amber-500" checked={surchargeForm.is_required} onChange={e=>setSurchargeForm({...surchargeForm,is_required:e.target.checked})}/> Required on applicable rate cards</label>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" className="accent-amber-500" checked={["DISPATCH","INSURANCE"].includes(surchargeForm.code.trim().toUpperCase())?false:surchargeForm.is_required} disabled={["DISPATCH","INSURANCE"].includes(surchargeForm.code.trim().toUpperCase())} onChange={e=>setSurchargeForm({...surchargeForm,is_required:e.target.checked})}/> {["DISPATCH","INSURANCE"].includes(surchargeForm.code.trim().toUpperCase())?"Optional service charge, added only when requested":"Required on applicable rate cards"}</label>
           <button disabled={busy} className="w-full rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-[#0B132B] disabled:opacity-50">{busy?"Saving...":"Save surcharge"}</button>
         </form>}
       </div>
