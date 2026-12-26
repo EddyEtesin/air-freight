@@ -102,7 +102,7 @@ export async function calculateQuote(input: unknown) {
 export async function createCarrier(input: unknown) {
   const parsed = z.object({
     code:z.string().trim().min(2).max(12),name:z.string().trim().min(2),
-    carrier_type:z.enum(["airline","courier"]),volumetric_divisor:z.number().positive().nullable(),
+    carrier_type:z.enum(["airline","courier"]),volumetric_divisor:z.number().refine(value=>value===5000||value===6000).nullable(),
     rounding_increment_kg:z.number().positive(),
   }).safeParse(input);
   if(!parsed.success)return {error:"Enter valid carrier details."};
@@ -176,4 +176,50 @@ export async function createAirportHub(input:unknown){
   if(error)return {error:error.message};
   revalidatePath("/ops/tariffs");
   return {success:true};
+}
+
+export async function setPlatformVolumetricDivisor(input: unknown) {
+  const parsed = z.union([z.literal(5000), z.literal(6000)]).safeParse(input);
+  if (!parsed.success) return { error: "Choose a divisor of 5000 or 6000." };
+
+  const db = await supabaseServer();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return { error: "Your session has expired. Sign in again." };
+
+  const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).single();
+  if (!profile || !["pricing_desk", "admin"].includes(profile.role)) {
+    return { error: "You do not have permission to manage tariff settings." };
+  }
+
+  const { error } = await db.rpc("set_platform_volumetric_divisor", {
+    p_volumetric_divisor: parsed.data,
+  });
+  if (error) return { error: error.message };
+
+  revalidatePath("/ops/tariffs");
+  return { success: true };
+}
+
+export async function setCarrierVolumetricDivisor(carrierId: string, input: unknown) {
+  if (!z.string().uuid().safeParse(carrierId).success) return { error: "Invalid carrier." };
+  const parsed = z.union([z.literal("platform"), z.literal(5000), z.literal(6000)]).safeParse(input);
+  if (!parsed.success) return { error: "Choose the platform default, 5000 or 6000." };
+
+  const db = await supabaseServer();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return { error: "Your session has expired. Sign in again." };
+
+  const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).single();
+  if (!profile || !["pricing_desk", "admin"].includes(profile.role)) {
+    return { error: "You do not have permission to manage carrier pricing." };
+  }
+
+  const { error } = await db.rpc("set_carrier_volumetric_divisor", {
+    p_carrier_id: carrierId,
+    p_volumetric_divisor: parsed.data === "platform" ? null : parsed.data,
+  });
+  if (error) return { error: error.message };
+
+  revalidatePath("/ops/tariffs");
+  return { success: true };
 }
