@@ -206,9 +206,15 @@ alter table public.carrier_tariff_brackets enable row level security;
 alter table public.carrier_surcharges enable row level security;
 alter table public.carrier_documents enable row level security;
 
+revoke all on public.carrier_contacts, public.carrier_tariffs,
+  public.carrier_tariff_brackets, public.carrier_surcharges,
+  public.carrier_documents from anon, authenticated;
 grant select on public.carrier_contacts, public.carrier_tariffs,
   public.carrier_tariff_brackets, public.carrier_surcharges,
   public.carrier_documents to authenticated;
+grant all on public.carrier_contacts, public.carrier_tariffs,
+  public.carrier_tariff_brackets, public.carrier_surcharges,
+  public.carrier_documents to service_role;
 
 do $$
 begin
