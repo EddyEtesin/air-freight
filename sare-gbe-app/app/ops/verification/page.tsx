@@ -12,8 +12,12 @@ async function VerificationContent(){
     db.auth.getUser(),
     db.from("carriers").select("id,name,code").eq("is_active",true).order("name"),
   ]);
+  const shipmentIds=(shipments??[]).map((shipment)=>shipment.id);
+  const {data:originReceipts}=shipmentIds.length
+    ? await db.from("shipment_events").select("shipment_id").in("shipment_id",shipmentIds).eq("event_type","cargo_received_origin")
+    : {data:[]};
   const {data:profile}=user?await db.from("profiles").select("role").eq("id",user.id).single():{data:null};
-  return <CargoVerificationManager shipments={(shipments??[]) as never[]} carriers={carriers??[]} canSettle={profile?.role==="finance"||profile?.role==="admin"} canVerify={profile?.role==="ops_agent"||profile?.role==="admin"} loadError={error?.message}/>;
+  return <CargoVerificationManager shipments={(shipments??[]) as never[]} carriers={carriers??[]} originReceiptShipmentIds={[...new Set((originReceipts??[]).map((event)=>event.shipment_id))]} canSettle={profile?.role==="finance"||profile?.role==="admin"} canVerify={profile?.role==="ops_agent"||profile?.role==="admin"} loadError={error?.message}/>;
 }
 
 export default function VerificationPage(){
