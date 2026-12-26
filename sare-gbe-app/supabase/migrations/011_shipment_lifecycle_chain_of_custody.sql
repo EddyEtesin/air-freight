@@ -284,11 +284,14 @@ begin
     end if;
 
     if new.cargo_status='in_transit'
-       and not exists (
+       and (
+         old.operational_status<>'handed_to_airline'
+         or not exists (
          select 1 from public.shipment_events e
          where e.shipment_id=new.id
            and e.event_type='handover_to_airline'
            and e.custody_confirmed
+         )
        ) then
       raise exception 'Record and confirm the airline handover before flight dispatch.';
     end if;
@@ -542,11 +545,11 @@ begin
   for update;
   if not found then raise exception 'Shipment not found'; end if;
 
-  select coalesce(nullif(trim(full_name),''),auth.jwt()->>'email','Operations staff')
-    into v_actor_name
-  from public.profiles where id=auth.uid();
-  select role::text into v_actor_role
-  from public.profiles where id=auth.uid();
+  select coalesce(nullif(trim(p.full_name),''),auth.jwt()->>'email','Operations staff'),
+         coalesce(p.role::text,'ops_agent')
+    into v_actor_name,v_actor_role
+  from (select 1) seed
+  left join public.profiles p on p.id=auth.uid();
 
   case p_event_type
     when 'cargo_received_origin' then
