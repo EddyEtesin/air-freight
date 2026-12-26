@@ -1,6 +1,7 @@
 -- 012_shipment_receipt_details.sql
--- Adds package counts and condition checks to origin and destination receipt.
--- Extends the existing append-only event ledger without creating a second activity table.
+-- Makes the receipt detail fields and event RPC upgrade-safe for databases that
+-- have already recorded migration 011. The function body mirrors the current
+-- guarded RPC, including party-type validation, custody requirements and evidence checks.
 
 begin;
 
@@ -11,6 +12,20 @@ alter table public.shipment_events
     )),
   add column if not exists package_count integer
     check (package_count is null or package_count > 0);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid='public.shipment_events'::regclass
+      and conname='shipment_events_package_count_limit_check'
+  ) then
+    alter table public.shipment_events
+      add constraint shipment_events_package_count_limit_check
+      check (package_count is null or package_count between 1 and 1000000);
+  end if;
+end
+$$;
 
 drop function if exists public.record_shipment_event(uuid,text,text,text,timestamptz,text,text,text,text,text,text,boolean,text,text,text);
 
@@ -60,17 +75,6 @@ begin
     raise exception 'Unsupported staff shipment event';
   end if;
 
-  if p_event_type in ('cargo_received_origin','cargo_received_destination') then
-    if p_package_count is null or p_package_count <= 0 or p_package_count > 1000000 then
-      raise exception 'Enter a valid positive package count';
-    end if;
-    if p_cargo_condition is null or p_cargo_condition not in (
-      'good','damaged','wet','tampered','incomplete','other','not_checked'
-    ) then
-      raise exception 'Select the cargo condition at receipt';
-    end if;
-  end if;
-
   if p_occurred_at is null or p_occurred_at > now() + interval '5 minutes' then
     raise exception 'Enter a valid event time';
   end if;
@@ -88,6 +92,22 @@ begin
   end if;
   if p_signature_path is not null and split_part(p_signature_path,'/',1)<>p_shipment_id::text then
     raise exception 'Invalid signature evidence path';
+  end if;
+  if p_from_party_type is not null and p_from_party_type not in ('shipper','sare_gbe','airline','ground_handler','delivery_partner','recipient','other') then
+    raise exception 'Select a valid releasing-party type';
+  end if;
+  if p_to_party_type is not null and p_to_party_type not in ('shipper','sare_gbe','airline','ground_handler','delivery_partner','recipient','other') then
+    raise exception 'Select a valid receiving-party type';
+  end if;
+  if p_cargo_condition is not null and p_cargo_condition not in ('good','damaged','wet','tampered','incomplete','other','not_checked') then
+    raise exception 'Select a valid cargo condition';
+  end if;
+  if p_package_count is not null and (p_package_count<=0 or p_package_count>1000000) then
+    raise exception 'Package count must be greater than zero';
+  end if;
+  if p_event_type in ('cargo_received_origin','cargo_received_destination')
+     and (p_cargo_condition is null or p_package_count is null) then
+    raise exception 'Record the number of packages and their condition at receipt';
   end if;
 
   select * into s
@@ -109,8 +129,9 @@ begin
       end if;
       if nullif(trim(p_from_party_name),'') is null
          or nullif(trim(p_to_party_name),'') is null
+         or p_from_party_type is null or p_to_party_type is null
          or not coalesce(p_custody_confirmed,false) then
-        raise exception 'Record the releasing party, receiving staff member and confirm acceptance of origin custody';
+        raise exception 'Record both party names and types, then confirm acceptance of origin custody';
       end if;
       v_label := 'Cargo received at origin';
       v_public_description := coalesce(nullif(trim(p_public_description),''),'Your cargo has been received at the origin terminal.');
@@ -122,8 +143,9 @@ begin
       end if;
       if nullif(trim(p_from_party_name),'') is null
          or nullif(trim(p_to_party_name),'') is null
+         or p_from_party_type is null or p_to_party_type is null
          or not coalesce(p_custody_confirmed,false) then
-        raise exception 'Record both parties and confirm that the airline representative accepted custody';
+        raise exception 'Record both party names and types, then confirm that the airline representative accepted custody';
       end if;
       v_label := 'Handed over to airline';
       v_public_description := coalesce(nullif(trim(p_public_description),''),'Your cargo has been handed over to the airline.');
@@ -135,8 +157,9 @@ begin
       end if;
       if nullif(trim(p_from_party_name),'') is null
          or nullif(trim(p_to_party_name),'') is null
+         or p_from_party_type is null or p_to_party_type is null
          or not coalesce(p_custody_confirmed,false) then
-        raise exception 'Record both parties and confirm destination custody acceptance';
+        raise exception 'Record both party names and types, then confirm destination custody acceptance';
       end if;
       v_label := 'Cargo received at destination';
       v_public_description := coalesce(nullif(trim(p_public_description),''),'Your cargo has been received at the destination terminal.');
@@ -248,8 +271,7 @@ begin
       shipment_id,event_type,event_label,event_description,public_description,
       location_iata,location_name,occurred_at,actor_id,actor_name,actor_role,
       from_party_type,from_party_name,to_party_type,to_party_name,
-      custody_confirmed,cargo_condition,package_count,
-      evidence_path,signature_path,source,public_visible,metadata
+      custody_confirmed,cargo_condition,package_count,evidence_path,signature_path,source,public_visible,metadata
     ) values (
       s.id,p_event_type,v_label,
       nullif(trim(p_event_description),''),
@@ -260,8 +282,7 @@ begin
       coalesce(v_actor_role,'ops_agent'),
       nullif(trim(p_from_party_type),''),nullif(trim(p_from_party_name),''),
       nullif(trim(p_to_party_type),''),nullif(trim(p_to_party_name),''),
-      coalesce(p_custody_confirmed,false),
-      nullif(trim(p_cargo_condition),''),p_package_count,
+      coalesce(p_custody_confirmed,false),p_cargo_condition,p_package_count,
       p_evidence_path,p_signature_path,
       'staff',v_public_visible,
       jsonb_build_object(
