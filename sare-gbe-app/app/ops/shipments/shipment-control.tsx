@@ -162,7 +162,7 @@ export default function ShipmentControl({
   const [selectedId, setSelectedId] = useState(
     shipments.find((shipment) => shipment.awb.toLowerCase() === (initialAwb ?? "").toLowerCase())?.id ?? shipments[0]?.id ?? "",
   );
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialAwb ?? "");
   const [statusFilter, setStatusFilter] = useState("all");
   const [eventType, setEventType] = useState("");
   const [locationIata, setLocationIata] = useState("");
@@ -311,6 +311,10 @@ export default function ShipmentControl({
                   shipment.awb.replace(/\s+/g, "").toUpperCase() === scannedAwb
                 );
                 if (!match) {
+                  if (/^[A-Z0-9-]{6,48}$/.test(scannedAwb)) {
+                    window.location.assign("/ops/shipments?awb=" + encodeURIComponent(scannedAwb));
+                    return;
+                  }
                   setError("No shipment was found for that AWB. Check the barcode or QR value and try again.");
                   return;
                 }
