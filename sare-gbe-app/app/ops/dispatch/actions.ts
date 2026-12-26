@@ -59,3 +59,27 @@ export async function dispatchFlight(manifestId:string){
   revalidatePath("/ops/dispatch");revalidatePath("/ops");
   return {success:true,count:Number(data)};
 }
+
+
+export async function recordFlightArrival(manifestId:string,actualArrivalAt:string,arrivalNote=""){
+  const parsed=z.object({
+    manifestId:z.string().uuid(),
+    actualArrivalAt:z.string().datetime({offset:true}),
+    arrivalNote:z.string().trim().max(1000),
+  }).safeParse({manifestId,actualArrivalAt,arrivalNote});
+  if(!parsed.success)return {error:"Enter a valid flight manifest and actual arrival time."};
+  const {db,error}=await authorised();
+  if(error||!db)return {error:error??"Authorisation failed."};
+  const {data,error:rpcError}=await db.rpc("arrive_flight",{
+    p_manifest_id:parsed.data.manifestId,
+    p_actual_arrival_at:parsed.data.actualArrivalAt,
+    p_arrival_note:parsed.data.arrivalNote||null,
+  });
+  if(rpcError)return {error:rpcError.message};
+  revalidatePath("/ops/dispatch");
+  revalidatePath("/ops/shipments");
+  revalidatePath("/ops/verification");
+  revalidatePath("/ops");
+  revalidatePath("/dashboard");
+  return {success:true,count:Number(data)};
+}
