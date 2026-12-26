@@ -36,7 +36,7 @@ async function AirlineManagementContent() {
       .select("id,carrier_id,tariff_name,rate_reference,origin_iata,destination_iata,commodity,service_level,rate_type,currency,minimum_charge,vat_included,effective_from,effective_to,status,source_reference,approval_note,carrier_tariff_brackets(id,rate_class,min_weight_kg,max_weight_kg,pricing_method,flat_fee,base_fee,per_kg_fee,minimum_charge,notes),carrier_surcharges(id,code,name,calculation_basis,amount,currency,minimum_amount,maximum_amount,is_mandatory,conditions)")
       .order("created_at", { ascending: false }),
     db.from("carrier_documents")
-      .select("id,carrier_id,tariff_id,document_type,document_name,original_file_name,file_size_bytes,source_reference,received_on,effective_from,effective_to,verification_status,verification_note,carriers(name,code)")
+      .select("id,carrier_id,tariff_id,document_type,document_name,original_file_name,file_size_bytes,source_reference,received_on,effective_from,effective_to,verification_status,verification_note,notes,carriers(name,code)")
       .order("created_at", { ascending: false }),
   ]);
 
