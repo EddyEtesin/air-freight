@@ -95,7 +95,7 @@ create table if not exists public.shipment_events (
   public_visible boolean not null default false,
   metadata jsonb not null default '{}'::jsonb,
   check (
-    event_type not in ('handover_to_airline','cargo_received_destination')
+    event_type not in ('cargo_received_origin','handover_to_airline','cargo_received_destination')
     or (
       nullif(trim(from_party_name),'') is not null
       and nullif(trim(to_party_name),'') is not null
@@ -273,7 +273,7 @@ set search_path = ''
 as $$
 begin
   if new.cargo_status is distinct from old.cargo_status then
-    if new.cargo_status='verified'
+    if new.cargo_status in ('verified','held')
        and old.operational_status not in ('received_at_origin','held') then
       raise exception 'Record the cargo receipt at the origin terminal before verification.';
     end if;
@@ -424,7 +424,7 @@ begin
       when 'delivered' then
         v_event_type := 'delivered';
         v_label := 'Shipment delivered';
-        v_internal := 'Proof of delivery was recorded.';
+        v_internal := 'Proof of delivery was recorded for ' || coalesce(new.recipient_name,'the named recipient') || '.';
         v_public := 'Your shipment has been delivered successfully.';
         v_occurred_at := coalesce(new.delivered_at,now());
         v_metadata := jsonb_build_object('delivery_method',new.delivery_method);
@@ -449,10 +449,16 @@ begin
   insert into public.shipment_events(
     shipment_id,event_type,event_label,event_description,public_description,
     location_iata,location_name,occurred_at,actor_id,actor_name,actor_role,
+    from_party_type,from_party_name,to_party_type,to_party_name,custody_confirmed,
     evidence_path,signature_path,source,public_visible,metadata
   ) values (
     new.id,v_event_type,v_label,v_internal,v_public,
     v_location_iata,v_location_name,v_occurred_at,auth.uid(),v_actor_name,v_actor_role,
+    case when v_event_type='delivered' then 'sare_gbe' else null end,
+    case when v_event_type='delivered' then 'Sáré-gbé operations' else null end,
+    case when v_event_type='delivered' then 'recipient' else null end,
+    case when v_event_type='delivered' then new.recipient_name else null end,
+    v_event_type='delivered',
     case when v_event_type='delivered' then new.pod_path else null end,
     case when v_event_type='delivered' then new.signature_path else null end,
     case when auth.uid() is null then 'system' else 'staff' end,
@@ -538,6 +544,12 @@ begin
   ) then
     raise exception 'Select a valid active airport location';
   end if;
+  if p_evidence_path is not null and split_part(p_evidence_path,'/',1)<>p_shipment_id::text then
+    raise exception 'Invalid shipment evidence path';
+  end if;
+  if p_signature_path is not null and split_part(p_signature_path,'/',1)<>p_shipment_id::text then
+    raise exception 'Invalid signature evidence path';
+  end if;
 
   select * into s
   from public.shipments
@@ -555,6 +567,11 @@ begin
     when 'cargo_received_origin' then
       if s.operational_status not in ('booked') then
         raise exception 'Origin receipt can only be recorded for a newly booked shipment';
+      end if;
+      if nullif(trim(p_from_party_name),'') is null
+         or nullif(trim(p_to_party_name),'') is null
+         or not coalesce(p_custody_confirmed,false) then
+        raise exception 'Record the releasing party, receiving staff member and confirm acceptance of origin custody';
       end if;
       v_label := 'Cargo received at origin';
       v_public_description := coalesce(nullif(trim(p_public_description),''),'Your cargo has been received at the origin terminal.');
@@ -808,6 +825,14 @@ begin
   select count(*)::integer into v_count
   from public.manifest_items where manifest_id=m.id;
   if v_count=0 then raise exception 'The flight has no assigned cargo'; end if;
+  if exists (
+    select 1
+    from public.manifest_items mi
+    join public.shipments s on s.id=mi.shipment_id
+    where mi.manifest_id=m.id and s.cargo_status<>'in_transit'
+  ) then
+    raise exception 'Every AWB on this manifest must be recorded as in transit before the flight can be marked arrived';
+  end if;
 
   update public.flight_manifests
   set status='arrived',
