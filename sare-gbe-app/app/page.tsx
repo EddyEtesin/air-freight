@@ -14,8 +14,8 @@ export default function Home() {
         <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_80%_15%,rgba(109,40,217,0.13),transparent_32%),linear-gradient(135deg,#F8F7FC_15%,#F1ECF9_100%)]" />
         <div className="mx-auto grid min-h-[610px] max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-8">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
-              <span className="size-2 rounded-full bg-amber-500" /> Air freight, with a clearer journey
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#DDD6FE] bg-[#F3E8FF] px-3 py-1.5 text-xs font-semibold text-[#5B21B6]">
+              <span className="size-2 rounded-full bg-[#6D28D9]" /> Air freight, with a clearer journey
             </div>
             <h1 className="mt-6 max-w-2xl text-4xl font-bold leading-[1.08] tracking-tight text-[#0B132B] sm:text-5xl lg:text-6xl">
               Move your cargo by air with <span className="text-amber-600">confidence.</span>

@@ -77,4 +77,14 @@ img, svg { max-width: 100%; }
   [class~="bg-amber-600"][class~="text-[#0B132B]"] {
     color: #FFFFFF !important;
   }
+
+  [class~="bg-amber-50"][class~="text-amber-700"] {
+    color: #B45309 !important;
+  }
+  [class~="bg-amber-100"][class~="text-amber-800"] {
+    color: var(--brand-primary) !important;
+  }
+  a.text-amber-800 {
+    color: var(--brand-primary) !important;
+  }
 }
