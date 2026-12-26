@@ -61,7 +61,7 @@ export default function StaffWorkspaceShell({
     );
   });
 
-  const SidebarBrand = () => (
+  const renderSidebarBrand = () => (
     <Link href="/ops" className="flex items-center gap-3">
       <span className="grid size-10 place-items-center rounded-xl bg-[#6D28D9] text-white shadow-sm">
         <Plane size={19} />
@@ -73,7 +73,7 @@ export default function StaffWorkspaceShell({
     </Link>
   );
 
-  const SidebarNavigation = ({ mobile = false }: { mobile?: boolean }) => (
+  const renderSidebarNavigation = (mobile = false) => (
     <>
       <div className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[.17em] text-slate-400">Workspace</div>
       <nav aria-label="Staff workspace navigation" className="space-y-1">
@@ -86,10 +86,10 @@ export default function StaffWorkspaceShell({
     <div className="min-h-screen bg-[#F8F7FC] text-slate-900">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-[#E9E5F0] bg-white lg:flex">
         <div className="flex h-[76px] items-center border-b border-slate-100 px-6">
-          <SidebarBrand />
+          {renderSidebarBrand()}
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-6">
-          <SidebarNavigation />
+          {renderSidebarNavigation()}
         </div>
         <div className="border-t border-slate-100 p-4">
           <div className="flex items-center gap-2.5 rounded-xl bg-[#F8F7FC] px-3 py-3">
@@ -151,7 +151,7 @@ export default function StaffWorkspaceShell({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto px-4 py-6">
-              <SidebarNavigation mobile />
+              {renderSidebarNavigation(true)}
             </div>
             <div className="border-t border-slate-100 p-4">
               <div className="flex items-center gap-2.5 rounded-xl bg-[#F8F7FC] px-3 py-3">
