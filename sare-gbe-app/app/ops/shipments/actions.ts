@@ -64,6 +64,8 @@ export async function recordShipmentEvent(formData: FormData) {
     to_party_name: z.string().trim().max(160).optional().default(""),
     custody_confirmed: z.enum(["true", "false"]).optional().default("false"),
     delivery_method: z.enum(["delivery", "customer_collection"]).optional().default("delivery"),
+    cargo_condition: z.string().trim().max(20).optional().default(""),
+    package_count: z.string().trim().max(8).optional().default(""),
   }).safeParse({
     shipment_id: formData.get("shipment_id"),
     event_type: formData.get("event_type"),
@@ -78,10 +80,27 @@ export async function recordShipmentEvent(formData: FormData) {
     to_party_name: formData.get("to_party_name") ?? "",
     custody_confirmed: formData.get("custody_confirmed") === "on" ? "true" : "false",
     delivery_method: formData.get("delivery_method") ?? "delivery",
+    cargo_condition: formData.get("cargo_condition") ?? "",
+    package_count: formData.get("package_count") ?? "",
   });
 
   if (!parsed.success) {
     return { error: "Check the event details and required fields." };
+  }
+
+  const requiresReceiptDetails = ["cargo_received_origin", "cargo_received_destination"].includes(parsed.data.event_type);
+  const packageCount = parsed.data.package_count ? Number(parsed.data.package_count) : null;
+  const allowedConditions = ["good", "damaged", "wet", "tampered", "incomplete", "other", "not_checked"];
+  if (requiresReceiptDetails && (
+    packageCount === null ||
+    !Number.isSafeInteger(packageCount) ||
+    packageCount <= 0 ||
+    packageCount > 1000000
+  )) {
+    return { error: "Enter a valid positive package count." };
+  }
+  if (requiresReceiptDetails && !allowedConditions.includes(parsed.data.cargo_condition)) {
+    return { error: "Select the cargo condition at receipt." };
   }
 
   const evidence = formData.get("evidence");
@@ -152,6 +171,8 @@ export async function recordShipmentEvent(formData: FormData) {
       p_evidence_path: evidencePath,
       p_signature_path: signaturePath,
       p_delivery_method: parsed.data.delivery_method,
+      p_cargo_condition: requiresReceiptDetails ? parsed.data.cargo_condition : null,
+      p_package_count: requiresReceiptDetails ? packageCount : null,
     });
 
     if (error) {
