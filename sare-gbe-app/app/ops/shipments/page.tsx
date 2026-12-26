@@ -34,7 +34,7 @@ async function ShipmentControlContent({ searchParams }: { searchParams: Promise<
   const shipmentIds = (shipments ?? []).map((shipment) => shipment.id);
   const { data: events, error: eventError } = shipmentIds.length
     ? await db.from("shipment_events")
-        .select("id,event_no,shipment_id,event_type,event_label,event_description,public_description,location_iata,location_name,occurred_at,recorded_at,actor_name,actor_role,from_party_type,from_party_name,to_party_type,to_party_name,custody_confirmed,evidence_path,signature_path,public_visible,source")
+        .select("id,event_no,shipment_id,event_type,event_label,event_description,public_description,location_iata,location_name,occurred_at,recorded_at,actor_name,actor_role,from_party_type,from_party_name,to_party_type,to_party_name,custody_confirmed,cargo_condition,package_count,evidence_path,signature_path,public_visible,source")
         .in("shipment_id", shipmentIds)
         .order("occurred_at", { ascending: false })
         .limit(1500)
