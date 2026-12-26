@@ -144,6 +144,7 @@ create table if not exists public.carrier_documents (
   verification_status text not null default 'pending'
     check (verification_status in ('pending','verified','rejected')),
   verification_note text,
+  notes text,
   uploaded_by uuid references auth.users(id),
   verified_by uuid references auth.users(id),
   verified_at timestamptz,
@@ -204,6 +205,10 @@ alter table public.carrier_tariffs enable row level security;
 alter table public.carrier_tariff_brackets enable row level security;
 alter table public.carrier_surcharges enable row level security;
 alter table public.carrier_documents enable row level security;
+
+grant select on public.carrier_contacts, public.carrier_tariffs,
+  public.carrier_tariff_brackets, public.carrier_surcharges,
+  public.carrier_documents to authenticated;
 
 do $$
 begin
