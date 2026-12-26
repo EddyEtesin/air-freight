@@ -12,7 +12,12 @@ async function DispatchContent(){
     db.from("carriers").select("id,name,code").eq("is_active",true).order("name"),
     db.from("airport_hubs").select("iata_code,city").eq("is_active",true).order("iata_code"),
   ]);
-  return <DispatchManager flights={(flights??[]) as never[]} cargo={cargo??[]} carriers={carriers??[]} airports={airports??[]} loadError={error?.message}/>;
+  const shipmentIds=(flights??[]).flatMap((flight)=>((flight.manifest_items??[]) as {shipment_id:string}[]).map((item)=>item.shipment_id));
+  const {data:handoverEvents}=shipmentIds.length
+    ? await db.from("shipment_events").select("shipment_id").in("shipment_id",shipmentIds).eq("event_type","handover_to_airline").eq("custody_confirmed",true)
+    : {data:[]};
+  const airlineHandoverShipmentIds=[...new Set((handoverEvents??[]).map((event)=>event.shipment_id))];
+  return <DispatchManager flights={(flights??[]) as never[]} cargo={cargo??[]} carriers={carriers??[]} airports={airports??[]} airlineHandoverShipmentIds={airlineHandoverShipmentIds} loadError={error?.message}/>;
 }
 
 export default function DispatchPage(){
