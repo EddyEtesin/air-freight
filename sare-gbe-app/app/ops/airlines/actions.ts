@@ -275,6 +275,7 @@ export async function uploadCarrierDocument(formData: FormData) {
     effective_from: parsed.data.effective_from || null,
     effective_to: parsed.data.effective_to || null,
     verification_status: "pending",
+    notes: parsed.data.notes || null,
     uploaded_by: ctx.user.id,
   });
   if (insertError) {
