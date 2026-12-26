@@ -345,7 +345,7 @@ function RfqCard({ request, carriers }: { request: RfqRecord; carriers: CarrierC
                             : automatic
                               ? "Automatically included for the requested service"
                               : surcharge.is_percentage
-                                ? Number(surcharge.percentage).toLocaleString("en-NG") + "% of base freight"
+                                ? Number(surcharge.percentage).toLocaleString("en-NG") + (surcharge.code.toUpperCase() === "INSURANCE" ? "% of declared cargo value" : "% of base freight")
                                 : money(surcharge.amount_ngn)}
                         </span>
                       </span>
