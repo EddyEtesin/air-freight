@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { customerLogin } from "./actions";
 
+export const instant = false;
+
 export const metadata = { title: "Customer sign in" };
 
 export default async function CustomerLoginPage({searchParams}:{searchParams:Promise<{message?:string;next?:string}>}) {

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { registerCustomer } from "./actions";
 
+export const instant = false;
+
 export const metadata = { title: "Create a customer account" };
 
 export default async function RegisterPage({searchParams}:{searchParams:Promise<{message?:string}>}) {

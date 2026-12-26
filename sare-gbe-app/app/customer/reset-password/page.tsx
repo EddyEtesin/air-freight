@@ -1,5 +1,7 @@
 import { updateCustomerPassword } from "./actions";
 
+export const instant = false;
+
 export const metadata = { title: "Choose a new password" };
 
 export default async function ResetPasswordPage({searchParams}:{searchParams:Promise<{message?:string}>}) {

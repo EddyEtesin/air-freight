@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Search, PackageCheck, MapPin, Clock3, ArrowRight } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase";
 
+export const instant = false;
+
 export const metadata = { title: "Track a shipment" };
 
 type TrackingEvent = { label?: string; description?: string | null; location_name?: string | null; location_iata?: string | null; occurred_at?: string };

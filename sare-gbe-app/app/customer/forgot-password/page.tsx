@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { sendPasswordReset } from "./actions";
 
+export const instant = false;
+
 export const metadata = { title: "Reset customer password" };
 
 export default async function ForgotPasswordPage({searchParams}:{searchParams:Promise<{message?:string}>}) {

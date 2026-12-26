@@ -2,6 +2,8 @@ import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase";
 import { updateCustomerProfile } from "./actions";
 
+export const instant = false;
+
 export const metadata = { title: "Customer profile" };
 
 export default async function ProfilePage({searchParams}:{searchParams:Promise<{message?:string}>}) {
