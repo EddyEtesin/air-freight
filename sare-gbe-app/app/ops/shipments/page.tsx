@@ -33,7 +33,7 @@ async function ShipmentControlContent({ searchParams }: { searchParams: Promise<
   ]);
 
   let shipmentRows = shipments ?? [];
-  let awbLookupError: string | null = null;
+  let awbLookupError: string | undefined;
   if (normalizedAwb && !shipmentRows.some((shipment) => shipment.awb.toUpperCase() === normalizedAwb)) {
     const { data: scannedShipment, error: scannedShipmentError } = await db.from("shipments")
       .select("id,awb,rfq_id,origin_iata,destination_iata,carrier_id,flight_number,manifest_id,cargo_status,payment_status,operational_status,recipient_name,created_at,updated_at,carriers(name,code),flight_manifests(manifest_number,flight_number,status,departure_at,actual_arrival_at)")
