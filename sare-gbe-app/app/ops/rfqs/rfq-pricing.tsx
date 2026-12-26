@@ -277,13 +277,13 @@ function RfqCard({ request, carriers }: { request: RfqRecord; carriers: CarrierC
 
           <div className="rounded-xl bg-slate-50 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-              <Package size={14} className="text-slate-400" /> Customer's submitted estimate
+              <Package size={14} className="text-slate-400" /> Customer&apos;s submitted estimate
             </div>
             <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-950">
               {Number(request.chargeable_kg).toLocaleString("en-NG")} kg
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              The final chargeable weight is recalculated using the selected carrier's divisor and rounding rule.
+              The final chargeable weight is recalculated using the selected carrier&apos;s divisor and rounding rule.
             </p>
           </div>
         </section>
@@ -356,7 +356,7 @@ function RfqCard({ request, carriers }: { request: RfqRecord; carriers: CarrierC
                 })}
               </div>
               <p className="mt-3 text-[10px] leading-relaxed text-slate-400">
-                Required surcharges and charges matching the customer's requested services are applied automatically.
+                Required surcharges and charges matching the customer&apos;s requested services are applied automatically.
               </p>
             </div>
           )}
