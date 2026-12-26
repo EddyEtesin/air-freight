@@ -19,7 +19,7 @@ function safeCustomerPath(value: string | null) {
     const parsed = new URL(value, "http://localhost");
     if (parsed.origin !== "http://localhost") return "/dashboard";
     const path = parsed.pathname;
-    if (path === "/dashboard" || path.startsWith("/dashboard/") || path === "/quote") return path + parsed.search;
+    if (path === "/dashboard" || path.startsWith("/dashboard/") || path === "/quote" || path === "/customer/reset-password") return path + parsed.search;
     return "/dashboard";
   } catch { return "/dashboard"; }
 }

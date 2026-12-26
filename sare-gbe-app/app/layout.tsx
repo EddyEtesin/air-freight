@@ -8,8 +8,8 @@ const inter=Inter({subsets:["latin"],variable:"--font-inter"});
 const mono=JetBrains_Mono({subsets:["latin"],variable:"--font-jetbrains"});
 
 export const metadata:Metadata={
-  title:{default:"Sáré-gbé | Air Freight Operations",template:"%s | Sáré-gbé"},
-  description:"Air-freight logistics, tariff management and operations workspace.",
+  title:{default:"Sáré-gbé Express | Air Freight",template:"%s | Sáré-gbé Express"},
+  description:"Request air-freight quotations, manage bookings, make payments and track cargo with Sáré-gbé Express.",
 };
 
 export default function RootLayout({children}:{children:React.ReactNode}){

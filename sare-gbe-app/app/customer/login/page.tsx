@@ -1,10 +1,19 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { supabaseServer } from "@/lib/supabase";
 import { customerLogin } from "./actions";
 
 export const metadata = { title: "Customer sign in" };
 
 export default async function CustomerLoginPage({searchParams}:{searchParams:Promise<{message?:string;next?:string}>}) {
   const {message,next} = await searchParams;
+  const db = await supabaseServer();
+  const { data: { user } } = await db.auth.getUser();
+  if (user) {
+    const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).single();
+    if (profile?.role === "shipper") redirect("/dashboard");
+    if (profile && ["pricing_desk", "ops_agent", "finance", "admin"].includes(profile.role)) redirect("/login");
+  }
   const field = "mt-1 min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
   return <main className="mx-auto grid min-h-[calc(100vh-64px)] max-w-6xl place-items-center px-4 py-10 sm:px-6">
     <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm md:grid-cols-[.9fr_1.1fr]">
