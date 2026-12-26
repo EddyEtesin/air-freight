@@ -567,6 +567,12 @@ begin
   if p_signature_path is not null and split_part(p_signature_path,'/',1)<>p_shipment_id::text then
     raise exception 'Invalid signature evidence path';
   end if;
+  if p_from_party_type is not null and p_from_party_type not in ('shipper','sare_gbe','airline','ground_handler','delivery_partner','recipient','other') then
+    raise exception 'Select a valid releasing-party type';
+  end if;
+  if p_to_party_type is not null and p_to_party_type not in ('shipper','sare_gbe','airline','ground_handler','delivery_partner','recipient','other') then
+    raise exception 'Select a valid receiving-party type';
+  end if;
   if p_cargo_condition is not null and p_cargo_condition not in ('good','damaged','wet','tampered','incomplete','other','not_checked') then
     raise exception 'Select a valid cargo condition';
   end if;
@@ -597,8 +603,9 @@ begin
       end if;
       if nullif(trim(p_from_party_name),'') is null
          or nullif(trim(p_to_party_name),'') is null
+         or p_from_party_type is null or p_to_party_type is null
          or not coalesce(p_custody_confirmed,false) then
-        raise exception 'Record the releasing party, receiving staff member and confirm acceptance of origin custody';
+        raise exception 'Record both party names and types, then confirm acceptance of origin custody';
       end if;
       v_label := 'Cargo received at origin';
       v_public_description := coalesce(nullif(trim(p_public_description),''),'Your cargo has been received at the origin terminal.');
@@ -610,8 +617,9 @@ begin
       end if;
       if nullif(trim(p_from_party_name),'') is null
          or nullif(trim(p_to_party_name),'') is null
+         or p_from_party_type is null or p_to_party_type is null
          or not coalesce(p_custody_confirmed,false) then
-        raise exception 'Record both parties and confirm that the airline representative accepted custody';
+        raise exception 'Record both party names and types, then confirm that the airline representative accepted custody';
       end if;
       v_label := 'Handed over to airline';
       v_public_description := coalesce(nullif(trim(p_public_description),''),'Your cargo has been handed over to the airline.');
@@ -623,8 +631,9 @@ begin
       end if;
       if nullif(trim(p_from_party_name),'') is null
          or nullif(trim(p_to_party_name),'') is null
+         or p_from_party_type is null or p_to_party_type is null
          or not coalesce(p_custody_confirmed,false) then
-        raise exception 'Record both parties and confirm destination custody acceptance';
+        raise exception 'Record both party names and types, then confirm destination custody acceptance';
       end if;
       v_label := 'Cargo received at destination';
       v_public_description := coalesce(nullif(trim(p_public_description),''),'Your cargo has been received at the destination terminal.');
