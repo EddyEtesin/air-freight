@@ -43,7 +43,7 @@ type Document = {
   id: string; carrier_id: string; tariff_id: string | null; document_type: string;
   document_name: string; original_file_name: string; file_size_bytes: number;
   source_reference: string | null; received_on: string; effective_from: string | null;
-  effective_to: string | null; verification_status: string; verification_note: string | null;
+  effective_to: string | null; verification_status: string; verification_note: string | null; notes: string | null;
   carriers: { name: string; code: string } | null;
 };
 type Props = {
@@ -333,7 +333,8 @@ export default function AirlineManager({ carriers, airports, contacts, tariffs, 
             <h3 className="text-sm font-bold text-slate-900">Recorded tariffs</h3>
             {tariffs.map((tariff) => {
               const carrier = carriers.find((c) => c.id === tariff.carrier_id);
-              const docCount = documents.filter((d) => d.carrier_id === tariff.carrier_id && (!d.tariff_id || d.tariff_id === tariff.id)).length;
+              const commercialDocuments = documents.filter((d) => d.carrier_id === tariff.carrier_id && (!d.tariff_id || d.tariff_id === tariff.id) && ["tariff_sheet", "contract", "surcharge_sheet"].includes(d.document_type));
+              const docCount = commercialDocuments.length;
               return (
                 <article key={tariff.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -353,10 +354,10 @@ export default function AirlineManager({ carriers, airports, contacts, tariffs, 
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full min-w-[600px] text-left text-xs">
                       <thead className="text-[10px] uppercase tracking-wide text-slate-400"><tr><th className="py-2 pr-3">Class</th><th className="py-2 pr-3">Weight from</th><th className="py-2 pr-3">Weight to</th><th className="py-2 pr-3">Pricing method</th><th className="py-2 pr-3">Rate / amount</th><th className="py-2">Minimum</th></tr></thead>
-                      <tbody className="divide-y divide-slate-100">{tariff.carrier_tariff_brackets.map((b) => <tr key={b.id}><td className="py-2 pr-3 font-semibold">{b.rate_class}</td><td className="py-2 pr-3">{b.min_weight_kg} kg</td><td className="py-2 pr-3">{b.max_weight_kg ?? "No limit"}</td><td className="py-2 pr-3">{b.pricing_method.replaceAll("_", " ")}</td><td className="py-2 pr-3">{b.pricing_method === "flat_fee" ? money(b.flat_fee, tariff.currency) : money(b.per_kg_fee, tariff.currency) + " / kg"}</td><td className="py-2">{money(b.minimum_charge, tariff.currency)}</td></tr>)}</tbody>
+                      <tbody className="divide-y divide-slate-100">{tariff.carrier_tariff_brackets.map((b) => <tr key={b.id}><td className="py-2 pr-3 font-semibold">{b.rate_class}</td><td className="py-2 pr-3">{b.min_weight_kg} kg</td><td className="py-2 pr-3">{b.max_weight_kg ?? "No limit"}</td><td className="py-2 pr-3">{b.pricing_method.replaceAll("_", " ")}</td><td className="py-2 pr-3">{b.pricing_method === "flat_fee" ? money(b.flat_fee, tariff.currency) : b.pricing_method === "base_plus_per_kg" ? money(b.base_fee, tariff.currency) + " + " + money(b.per_kg_fee, tariff.currency) + " / kg" : money(b.per_kg_fee, tariff.currency) + " / kg"}</td><td className="py-2">{money(b.minimum_charge, tariff.currency)}</td></tr>)}</tbody>
                     </table>
                   </div>
-                  {tariff.carrier_surcharges.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{tariff.carrier_surcharges.map((s) => <span key={s.id} className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[10px] text-amber-900">{s.name} · {s.calculation_basis.replaceAll("_", " ")}</span>)}</div>}
+                  {tariff.carrier_surcharges.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{tariff.carrier_surcharges.map((s) => <span key={s.id} className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[10px] text-amber-900">{s.name} · {money(s.amount, tariff.currency)} · {s.calculation_basis.replaceAll("_", " ")}</span>)}</div>}
                   {tariff.approval_note && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">Review note: {tariff.approval_note}</p>}
                   <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                     {tariff.status === "draft" || tariff.status === "rejected" ? <button disabled={busy || docCount === 0} onClick={() => changeTariffStatus(tariff.id, "pending_approval")} className={buttonClass}>Submit for approval</button> : null}
@@ -394,7 +395,7 @@ export default function AirlineManager({ carriers, airports, contacts, tariffs, 
                         <p className="text-xs font-semibold text-slate-900">{doc.document_name}</p>
                         <p className="mt-1 truncate text-[10px] text-slate-500">{doc.carriers?.name ?? "Airline"} · {documentLabels[doc.document_type] ?? doc.document_type} · {doc.original_file_name}</p>
                         <p className="mt-1 text-[10px] text-slate-400">{doc.received_on}{linkedTariff ? " · " + linkedTariff.tariff_name : ""}{doc.source_reference ? " · " + doc.source_reference : ""}</p>
-                        {doc.verification_note && <p className="mt-1 text-[10px] text-red-600">{doc.verification_note}</p>}
+                        {doc.notes && <p className="mt-1 text-[10px] text-slate-500">{doc.notes}</p>}{doc.verification_note && <p className="mt-1 text-[10px] text-red-600">{doc.verification_note}</p>}
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
