@@ -1,13 +1,24 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
-import { ArrowRight, Box, CircleUserRound, PackageCheck, Plane, Plus } from "lucide-react";
+import { ArrowRight, Box, CircleUserRound, Plus } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase";
 import { acceptQuote, signOutCustomer } from "./actions";
 import Countdown from "./Countdown";
 
 type Params = Promise<{ message?: string }>;
 type Quote = { id: string; breakdown: Record<string, number>; total_kobo: number; valid_until: string; created_at: string };
+type CustomerRequest = {
+  id: string;
+  origin: string;
+  destination: string;
+  status: string;
+  quotes: Quote[] | null;
+  shipments: { awb: string } | { awb: string }[] | null;
+};
+function getShipment(value: CustomerRequest["shipments"]) {
+  return Array.isArray(value) ? value[0] : value;
+}
 const naira = (value: number) => "₦" + value.toLocaleString("en-NG", { maximumFractionDigits: 2 });
 const readable = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
 
@@ -19,7 +30,7 @@ async function List({ searchParams }: { searchParams: Params }) {
   const { data } = await db.from("rfqs").select("*, quotes(*), shipments(awb)")
     .eq("shipper_id", user!.id).order("created_at", { ascending: false });
 
-  const requests = data ?? [];
+  const requests = (data ?? []) as unknown as CustomerRequest[];
   return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div><p className="text-xs font-bold uppercase tracking-[.16em] text-amber-700">Customer workspace</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-[#0B132B]">My shipments</h1><p className="mt-2 text-sm text-slate-500">View your requests, quotations, payments and booking references.</p></div>
@@ -28,16 +39,16 @@ async function List({ searchParams }: { searchParams: Params }) {
     {message && <p role="status" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{message}</p>}
     <div className="mt-7 grid gap-3 sm:grid-cols-3">
       <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Total requests</p><p className="mt-2 text-2xl font-bold text-[#0B132B]">{requests.length}</p></div>
-      <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Awaiting payment</p><p className="mt-2 text-2xl font-bold text-[#0B132B]">{requests.filter((r:any)=>r.status === "QUOTE_ACCEPTED").length}</p></div>
-      <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Booked shipments</p><p className="mt-2 text-2xl font-bold text-[#0B132B]">{requests.filter((r:any)=>!!r.shipments).length}</p></div>
+      <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Awaiting payment</p><p className="mt-2 text-2xl font-bold text-[#0B132B]">{requests.filter((r)=>r.status === "QUOTE_ACCEPTED").length}</p></div>
+      <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Booked shipments</p><p className="mt-2 text-2xl font-bold text-[#0B132B]">{requests.filter((r)=>!!getShipment(r.shipments)).length}</p></div>
     </div>
     <div className="mt-7 flex items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Your requests</h2><Link href="/track" className="text-xs font-semibold text-amber-800 underline underline-offset-4">Public tracking</Link></div>
     <div className="mt-3 space-y-3">
       {!requests.length && <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center"><span className="mx-auto grid size-12 place-items-center rounded-xl bg-amber-50 text-amber-700"><Box size={22}/></span><h3 className="mt-4 font-bold text-slate-900">No shipment requests yet</h3><p className="mt-2 text-sm text-slate-500">Create your first air-freight request to get started.</p><Link href="/quote" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-bold text-[#0B132B]">Request a quote <ArrowRight size={15}/></Link></div>}
-      {requests.map((r:any) => {
+      {requests.map((r) => {
         const quoteList = (r.quotes ?? []) as Quote[];
         const quote = quoteList.sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
-        const shipment = Array.isArray(r.shipments) ? r.shipments[0] : r.shipments;
+        const shipment = getShipment(r.shipments);
         return <article key={r.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div><p className="text-lg font-bold text-slate-900">{r.origin} <span className="text-slate-400">to</span> {r.destination}</p><p className="mt-1 font-mono text-xs text-slate-500">SG-RFQ-{r.id.slice(0,8).toUpperCase()}</p></div>
