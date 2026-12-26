@@ -4,8 +4,9 @@ import { io } from "next/cache";
 import { supabaseServer } from "@/lib/supabase";
 import ShipmentControl from "./shipment-control";
 
-async function ShipmentControlContent() {
+async function ShipmentControlContent({ searchParams }: { searchParams: Promise<{ awb?: string }> }) {
   await io();
+  const { awb } = await searchParams;
   const db = await supabaseServer();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login?next=%2Fops%2Fshipments");
@@ -55,15 +56,16 @@ async function ShipmentControlContent() {
       airports={airports ?? []}
       canRecord={profile.role === "ops_agent" || profile.role === "admin"}
       canOpenEvidence={["ops_agent", "finance", "admin"].includes(profile.role)}
+      initialAwb={awb}
       loadError={loadError}
     />
   );
 }
 
-export default function ShipmentControlPage() {
+export default function ShipmentControlPage({ searchParams }: { searchParams: Promise<{ awb?: string }> }) {
   return (
     <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Loading shipment control...</div>}>
-      <ShipmentControlContent />
+      <ShipmentControlContent searchParams={searchParams} />
     </Suspense>
   );
 }
