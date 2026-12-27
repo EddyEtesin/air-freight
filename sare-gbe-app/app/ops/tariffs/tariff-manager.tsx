@@ -194,7 +194,7 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
       </div>)}
     </div>
 
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(330px,3fr)]">
+    <div className="grid grid-cols-1 gap-5">
       <section className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 pt-4">
           <div className="flex gap-5 overflow-x-auto">{tabs.map(t=><button key={t} onClick={()=>setTab(t)} className={"relative whitespace-nowrap pb-4 text-sm font-semibold "+(tab===t?"text-slate-950":"text-slate-400 hover:text-slate-700")}>{t}{tab===t&&<span className="absolute inset-x-0 bottom-0 h-0.5 bg-amber-500"/>}</button>)}</div>
@@ -234,7 +234,7 @@ export default function TariffManager({ rates, zones, airports, carriers, surcha
         {tab==="Surcharges"&&<div className="divide-y divide-slate-100 px-5">{surcharges.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="text-sm font-semibold">{s.name} <span className="ml-1 font-mono text-xs text-slate-400">{s.code}</span></p><p className="mt-1 text-xs text-slate-500">{s.is_required?"Required surcharge":"Optional surcharge"}</p></div><div className="text-right"><p className="font-mono text-sm">{s.is_percentage?String(s.percentage)+"%":money(s.amount_ngn)}</p><span className="text-[10px] text-slate-400">{s.is_percentage?"of base freight":"fixed fee"}</span></div></div>)}</div>}
       </section>
 
-      <aside className="sticky top-[136px] rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+      <aside className="w-full rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
         <div className="flex items-center justify-between border-b border-slate-100 p-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-amber-600">Pricing workspace</p><h2 className="mt-1 text-base font-bold">Live quote simulator</h2></div><span className="grid size-9 place-items-center rounded-lg bg-amber-50 text-amber-600"><Calculator size={18}/></span></div>
         <div className="space-y-4 p-5">
           <div className="grid grid-cols-2 gap-3">
