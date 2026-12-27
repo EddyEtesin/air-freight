@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Activity, ArrowRightLeft, BadgeDollarSign, Building2, ChevronDown,
-  CircleUserRound, ClipboardCheck, FileClock, LayoutDashboard, LogOut,
+  CircleUserRound, ClipboardCheck, FileClock, LayoutDashboard,
   Menu, PackageSearch, Plane, ScrollText, Users, X
 } from "lucide-react";
 import SignOutButton from "@/components/SignOutButton";
@@ -52,9 +52,6 @@ export default function StaffWorkspaceShell({
   const displayName = fullName?.trim() || email?.split("@")[0] || "Staff account";
   const initials = displayName.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "SG";
 
-  useEffect(() => {
-    setAccountOpen(false);
-  }, [pathname]);
 
   const navigationLinks = (mobile = false) => visibleTabs.map(({ href, label, icon: Icon }) => {
     const active = href === "/ops"
