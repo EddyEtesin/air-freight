@@ -127,21 +127,21 @@ export default function RoutePerformance({
   if (selectedRoute !== "all") {
     story = selectedRouteLabel + " recorded " + totals.shipments.toLocaleString("en-NG") +
       " shipments created and " + formatMoney(totals.revenue) + " in confirmed revenue during this period.";
-  } else if (allTotals.shipments > 0 || allTotals.revenue > 0) {
-    if (allVolumeLeader && allRevenueLeader && allTotals.revenue > 0) {
-      story = allVolumeLeader.key === allRevenueLeader.key
-        ? allVolumeLeader.key.replace("-", " → ") + " leads both shipment volume (" +
-          allVolumeLeader.shipment_count + ") and confirmed revenue (" + formatMoney(allRevenueLeader.revenue_ngn) + ")."
-        : allVolumeLeader.key.replace("-", " → ") + " leads shipment volume with " +
-          allVolumeLeader.shipment_count + " shipments. " + allRevenueLeader.key.replace("-", " → ") +
-          " leads confirmed revenue with " + formatMoney(allRevenueLeader.revenue_ngn) + ".";
-    } else if (allVolumeLeader) {
-      story = allTotals.shipments.toLocaleString("en-NG") + " shipments were created across " +
-        activeRoutes + " routes. " + allVolumeLeader.key.replace("-", " → ") +
-        " carried the highest volume with " + allVolumeLeader.shipment_count + ".";
-    } else {
-      story = formatMoney(allTotals.revenue) + " in confirmed revenue was recorded across " + activeRoutes + " routes.";
-    }
+  } else if (allTotals.shipments > 0 && allTotals.revenue > 0 && allVolumeLeader && allRevenueLeader) {
+    story = allVolumeLeader.key === allRevenueLeader.key
+      ? allVolumeLeader.key.replace("-", " → ") + " leads both shipment volume (" +
+        allVolumeLeader.shipment_count + ") and confirmed revenue (" + formatMoney(allRevenueLeader.revenue_ngn) + ")."
+      : allVolumeLeader.key.replace("-", " → ") + " leads shipment volume with " +
+        allVolumeLeader.shipment_count + " shipments. " + allRevenueLeader.key.replace("-", " → ") +
+        " leads confirmed revenue with " + formatMoney(allRevenueLeader.revenue_ngn) + ".";
+  } else if (allTotals.shipments > 0 && allVolumeLeader) {
+    story = allTotals.shipments.toLocaleString("en-NG") + " shipments were created across " +
+      activeRoutes + " routes. " + allVolumeLeader.key.replace("-", " → ") +
+      " carried the highest volume with " + allVolumeLeader.shipment_count + ".";
+  } else if (allTotals.revenue > 0 && allRevenueLeader) {
+    story = formatMoney(allTotals.revenue) + " in confirmed revenue was recorded across " +
+      activeRoutes + " routes. " + allRevenueLeader.key.replace("-", " → ") +
+      " generated the highest amount at " + formatMoney(allRevenueLeader.revenue_ngn) + ".";
   }
 
   const hasSelectedData = totals.shipments > 0 || totals.revenue > 0;
