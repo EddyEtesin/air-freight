@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { io } from "next/cache";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
@@ -9,7 +11,11 @@ export const metadata = { title: "Customer sign in" };
 
 const staffRoles = ["pricing_desk", "ops_agent", "finance", "admin"] as const;
 
-export default async function CustomerLoginPage({searchParams}:{searchParams:Promise<{message?:string;next?:string}>}) {
+type Params = Promise<{ message?: string; next?: string }>;
+
+async function CustomerLoginContent({ searchParams }: { searchParams: Params }) {
+  await io();
+
   const {message,next} = await searchParams;
   const db = await supabaseServer();
   const { data: { user } } = await db.auth.getUser();
@@ -41,4 +47,12 @@ export default async function CustomerLoginPage({searchParams}:{searchParams:Pro
       </div>
     </div>
   </main>;
+}
+
+export default function CustomerLoginPage({searchParams}:{searchParams:Params}) {
+  return (
+    <Suspense fallback={<main className="mx-auto grid min-h-[calc(100vh-64px)] max-w-6xl place-items-center px-4 py-10 text-sm text-slate-500">Loading customer sign-in...</main>}>
+      <CustomerLoginContent searchParams={searchParams} />
+    </Suspense>
+  );
 }
