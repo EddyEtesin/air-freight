@@ -42,11 +42,6 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.035em;
   font-optical-sizing: auto;
 }
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-sora), Sora, ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: -0.035em;
-  font-optical-sizing: auto;
-}
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled) { cursor: pointer; }
 input, select, textarea {
