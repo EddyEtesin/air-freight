@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Activity, ArrowDownRight, BarChart3, Coins, Package, Route } from "lucide-react";
+import { ArrowDownRight, BarChart3, Coins, Package, Route } from "lucide-react";
 
 export type RouteActivityRow = {
   activity_date: string;
@@ -152,7 +152,7 @@ export default function RoutePerformance({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.17em] text-[#6D28D9]">
-              <Activity size={13} /> Route intelligence
+              <Route size={13} /> Route activity
             </div>
             <h2 className="mt-2 text-lg font-bold tracking-tight text-slate-950 sm:text-xl">Shipment flow & confirmed revenue</h2>
             <p className="mt-1 text-xs text-slate-500">Seven-day operating picture · figures grouped by the date each event was recorded.</p>
@@ -329,7 +329,7 @@ export default function RoutePerformance({
 
       <div className="mx-5 mb-5 rounded-xl border border-[#E9DDFB] bg-[#FBF9FF] px-4 py-3.5 sm:mx-6">
         <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-[#6D28D9]">
-          <Activity size={12} /> What the figures show
+          <BarChart3 size={12} /> Period summary
         </div>
         <p className="mt-1.5 text-xs leading-6 text-slate-700">{story}</p>
         <p className="mt-1 text-[10px] leading-5 text-slate-400">
