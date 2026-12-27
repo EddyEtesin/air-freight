@@ -1,45 +1,88 @@
 "use server";
-import { redirect } from "next/navigation";
+
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase";
-import { supabaseAdmin } from "@/lib/admin";
 
-const money = z.coerce.number().min(0).max(100_000_000);
-const schema = z.object({
-  id: z.string().uuid(), buy: money, margin: money, fuel: money,
-  handling: money, dispatch: money.default(0), insurance: money.default(0),
-  hours: z.coerce.number().int().min(1).max(168),
+const quoteInputSchema = z.object({
+  rfqId: z.string().uuid(),
+  carrierId: z.string().uuid(),
+  selectedSurcharges: z.array(z.string().uuid()).max(30).default([]),
 });
 
-export async function sendQuote(form: FormData) {
-  const supabase = await supabaseServer();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: me } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  if (!me || !["pricing_desk", "admin"].includes(me.role)) redirect("/dashboard");
+const sendInputSchema = quoteInputSchema.extend({
+  hours: z.number().int().min(1).max(168),
+  expectedTotalNgn: z.number().positive().max(100_000_000),
+});
 
-  const parsed = schema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) redirect("/ops/rfqs?message=Check the numbers");
-  const v = parsed.data;
+async function getPricingDeskSession() {
+  const db = await supabaseServer();
+  const { data: { user } } = await db.auth.getUser();
 
-  const { data: rfq } = await supabase.from("rfqs").select("chargeable_kg, details").eq("id", v.id).single();
-  if (!rfq) redirect("/ops/rfqs?message=Request not found");
+  if (!user) {
+    return { db: null, error: "Your session has expired. Sign in again." };
+  }
 
-  const lines = {
-    "Air freight": (v.buy + v.margin) * Number(rfq.chargeable_kg),
-    "Fuel surcharge": v.fuel,
-    "Terminal handling": v.handling,
-    "Dispatch": rfq.details.pickup || rfq.details.delivery ? v.dispatch : 0,
-    "Insurance": rfq.details.insure ? v.insurance : 0,
-  };
-  const subtotal = Object.values(lines).reduce((a, b) => a + b, 0);
-  const vat = subtotal * 0.075;
-  const total = Math.round((subtotal + vat) * 100);
+  const { data: profile, error } = await db
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
 
-  const { error } = await supabaseAdmin().rpc("send_quote", {
-    p_rfq: v.id, p_actor: user.id, p_breakdown: { ...lines, "VAT (7.5%)": vat },
-    p_total: total, p_buy: v.buy, p_margin: v.margin, p_hours: v.hours,
+  if (error || !profile || !["pricing_desk", "admin"].includes(profile.role)) {
+    return { db: null, error: "You do not have permission to price RFQs." };
+  }
+
+  return { db, error: null };
+}
+
+export async function calculateRfqTariffQuote(input: unknown) {
+  const parsed = quoteInputSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return { error: "Select a carrier and check the RFQ details." };
+  }
+
+  const session = await getPricingDeskSession();
+  if (!session.db) return { error: session.error };
+
+  const { data, error } = await session.db.rpc("calculate_rfq_air_quote", {
+    p_rfq_id: parsed.data.rfqId,
+    p_carrier_id: parsed.data.carrierId,
+    p_selected_surcharges: parsed.data.selectedSurcharges,
   });
-  if (error) console.error(error.message);
-  redirect("/ops/rfqs?message=" + (error ? "Could not send the quote" : `Quote sent: NGN ${(total / 100).toLocaleString("en-NG")}`));
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  return { quote: data as Record<string, unknown> };
+}
+
+export async function sendRfqTariffQuote(input: unknown) {
+  const parsed = sendInputSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return { error: "Check the carrier, surcharge selection and quote validity." };
+  }
+
+  const session = await getPricingDeskSession();
+  if (!session.db) return { error: session.error };
+
+  const { data, error } = await session.db.rpc("send_rfq_tariff_quote", {
+    p_rfq_id: parsed.data.rfqId,
+    p_carrier_id: parsed.data.carrierId,
+    p_selected_surcharges: parsed.data.selectedSurcharges,
+    p_hours: parsed.data.hours,
+    p_expected_total_ngn: parsed.data.expectedTotalNgn,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  revalidatePath("/ops/rfqs");
+  revalidatePath("/dashboard");
+
+  return { success: true, result: data as Record<string, unknown> };
 }

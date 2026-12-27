@@ -1,48 +1,41 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
-import { sendQuote } from "./actions";
+import RfqPricingWorkspace, { type CarrierChoice, type RfqRecord } from "./rfq-pricing";
 
-const fields = [["buy", "Airline buy rate per kg"], ["margin", "Margin per kg"], ["fuel", "Fuel surcharge"], ["handling", "Terminal handling"], ["dispatch", "Dispatch"], ["insurance", "Insurance"], ["hours", "Valid for (hours)"]];
-type Params = Promise<{ message?: string }>;
-
-async function Queue({ searchParams }: { searchParams: Params }) {
+async function RfqPricingContent() {
   await connection();
-  const { message } = await searchParams;
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("rfqs").select("*").eq("status", "RFQ_SUBMITTED").order("created_at");
+
+  const [
+    { data: requests, error: requestError },
+    { data: carriers, error: carrierError },
+  ] = await Promise.all([
+    supabase
+      .from("rfqs")
+      .select("id,origin,destination,chargeable_kg,contact_email,contact_phone,details,created_at")
+      .eq("status", "RFQ_SUBMITTED")
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("carriers")
+      .select("id,code,name,carrier_type")
+      .eq("is_active", true)
+      .order("name"),
+  ]);
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4">
-      <h1 className="text-2xl font-bold">Pricing desk</h1>
-      {message && <p role="status">{message}</p>}
-      {!data?.length && <p>No requests waiting.</p>}
-      {data?.map((r) => (
-        <form key={r.id} action={sendQuote} className="p-4 space-y-3">
-          <p className="text-lg font-bold">{r.origin} to {r.destination}</p>
-          <p className="font-mono text-sm">SG-RFQ-{r.id.slice(0, 8).toUpperCase()}</p>
-          <p>{r.chargeable_kg} kg chargeable, {r.contact_email}, {r.contact_phone}</p>
-          <p className="text-sm">
-            Pickup: {r.details.pickup ? r.details.pickupAddress : "No"}. Delivery: {r.details.delivery ? r.details.deliveryAddress : "Collects at airport"}. Insurance: {r.details.insure ? `Yes, goods worth NGN ${r.details.value}` : "No"}.
-          </p>
-          <input type="hidden" name="id" value={r.id} />
-          <div className="grid grid-cols-2 gap-2">
-            {fields
-              .filter(([n]) => (n !== "dispatch" || r.details.pickup || r.details.delivery) && (n !== "insurance" || r.details.insure))
-              .map(([name, label]) => (
-                <label key={name} className="text-sm">{label}
-                  <input name={name} type="number" min="0" step="any" required
-                    defaultValue={name === "hours" ? 24 : undefined} className="w-full border rounded-md p-2" />
-                </label>
-              ))}
-          </div>
-          <button className="w-full rounded-md bg-amber-500 p-3 font-semibold">Send quote</button>
-        </form>
-      ))}
-    </div>
+    <RfqPricingWorkspace
+      requests={(requests ?? []) as RfqRecord[]}
+      carriers={(carriers ?? []) as CarrierChoice[]}
+      loadError={requestError?.message ?? carrierError?.message ?? null}
+    />
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Params }) {
-  return <Suspense fallback={<p>Loading...</p>}><Queue searchParams={searchParams} /></Suspense>;
+export default function Page() {
+  return (
+    <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Loading RFQ pricing workspace...</div>}>
+      <RfqPricingContent />
+    </Suspense>
+  );
 }
