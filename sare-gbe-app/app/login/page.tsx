@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { z } from "zod";
 import { Plane, ShieldCheck } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase";
@@ -111,6 +112,7 @@ export default function Login({ searchParams }: { searchParams: Params }) {
               <button className="text-xs font-semibold text-[#6D28D9] underline decoration-[#DDD6FE] underline-offset-4 hover:text-[#4C1D95]" name="intent" value="magic">Email me a staff sign-in link</button>
             </div>
           </form>
+          <p className="mt-6 text-center text-xs text-slate-500">Looking for your shipments? <Link href="/customer/login" className="font-semibold text-[#6D28D9] underline underline-offset-4">Customer portal sign-in</Link></p>
         </div>
       </div>
     </main>
